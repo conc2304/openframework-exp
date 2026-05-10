@@ -26,7 +26,7 @@ public:
 	void mouseDragged(int x, int y, int button);
 	void mouseReleased(int x, int y, int button);
 
-	void save(const std::string & path) const;
+	void save(const std::string & path);
 	void load(const std::string & path);
 
 	/// Identity quad in normalized space (full window).
@@ -38,12 +38,20 @@ public:
 
 	void onWindowResize(float windowWidth, float windowHeight);
 
+	bool isCornersDirty() const { return cornersDirty_; }
+	void clearCornersDirty() { cornersDirty_ = false; }
+
+	bool isTestGridEnabled() const { return testGridEnabled_; }
+	int testGridGridSize() const { return testGridSize_; }
+	void setTestGrid(bool enabled, int gridSize = 50);
+
 private:
 	void markCornersDirty();
 	void ensureWarpGridTopology();
 	void updateWarpGridVertices(const ofTexture & texture);
 	void rebuildMeshIfNeeded(const ofTexture & texture);
 	void drawCalibrationOverlay() const;
+	void drawTestGrid() const;
 	std::array<glm::vec2, 4> cornersPixel() const;
 
 	static constexpr float kHandleRadius = 14.f;
@@ -66,6 +74,9 @@ private:
 	bool meshDirty_ = true;
 	float lastTexW_ = -1.f;
 	float lastTexH_ = -1.f;
+	bool cornersDirty_ = false;
+	bool testGridEnabled_ = false;
+	int testGridSize_ = 50;
 
 	ofMesh warpGridMesh_;
 };

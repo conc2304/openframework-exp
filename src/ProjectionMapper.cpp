@@ -35,11 +35,13 @@ void ProjectionMapper::setCornerNormalized(int index, float x, float y) {
 		return;
 	}
 	cornersNorm[static_cast<std::size_t>(index)] = {glm::clamp(x, 0.f, 1.f), glm::clamp(y, 0.f, 1.f)};
+	cornersDirty_ = true;
 	markCornersDirty();
 }
 
 void ProjectionMapper::setAllCornersNormalized(const std::array<glm::vec2, 4> & corners) {
 	cornersNorm = corners;
+	cornersDirty_ = true;
 	markCornersDirty();
 }
 
@@ -50,6 +52,7 @@ void ProjectionMapper::resetCornersNormalized() {
 		glm::vec2 {1.f, 1.f},
 		glm::vec2 {0.f, 1.f},
 	};
+	cornersDirty_ = true;
 	markCornersDirty();
 }
 
@@ -135,6 +138,9 @@ void ProjectionMapper::draw(const ofTexture & texture) {
 	warpGridMesh_.draw();
 	texture.unbind();
 
+	if(testGridEnabled_) {
+		drawTestGrid();
+	}
 	if(calibrationMode_) {
 		drawCalibrationOverlay();
 	}
@@ -173,6 +179,26 @@ void ProjectionMapper::drawCalibrationOverlay() const {
 	ofDrawRectangle(0.5f, 0.5f, windowW_ - 1.f, windowH_ - 1.f);
 	ofFill();
 
+	ofPopStyle();
+}
+
+void ProjectionMapper::setTestGrid(bool enabled, int gridSize) {
+	testGridEnabled_ = enabled;
+	testGridSize_ = glm::max(gridSize, 4);
+}
+
+void ProjectionMapper::drawTestGrid() const {
+	ofPushStyle();
+	ofSetColor(255, 255, 0, 160);
+	ofSetLineWidth(1.0f);
+	const float w = static_cast<float>(ofGetWidth());
+	const float h = static_cast<float>(ofGetHeight());
+	const float stepX = static_cast<float>(testGridSize_);
+	const float stepY = static_cast<float>(testGridSize_);
+	for(float x = 0.f; x <= w + 0.5f; x += stepX)
+		ofDrawLine(x, 0.f, x, h);
+	for(float y = 0.f; y <= h + 0.5f; y += stepY)
+		ofDrawLine(0.f, y, w, y);
 	ofPopStyle();
 }
 
@@ -278,7 +304,7 @@ void ProjectionMapper::mouseReleased(int x, int y, int button) {
 	selectedCorner_ = -1;
 }
 
-void ProjectionMapper::save(const std::string & path) const {
+void ProjectionMapper::save(const std::string & path) {
 	ofJson j;
 	j["version"] = 1;
 	j["corners"] = ofJson::array();
@@ -287,6 +313,7 @@ void ProjectionMapper::save(const std::string & path) const {
 	}
 	const std::string abs = ofToDataPath(path, false);
 	ofSavePrettyJson(abs, j);
+	cornersDirty_ = false;
 	ofLogNotice("ProjectionMapper") << "Wrote " << abs;
 }
 

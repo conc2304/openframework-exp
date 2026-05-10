@@ -1,6 +1,7 @@
 #include "ofApp.h"
 #include "Controls/ControlKeys.h"
 #include "Core/AppConfig.h"
+#include "Core/AppVersion.h"
 #include "Core/SimScreenCoords.h"
 #include "glm/glm.hpp"
 #include "ofAppBaseWindow.h"
@@ -20,6 +21,8 @@ void ofApp::setup() {
 	ofSetVerticalSync(false);
 	ofSetCircleResolution(32);
 	ofSetWindowTitle("FireplaceWaterfall");
+	ofLogNotice("App") << "Version:  " << APP_VERSION;
+	ofLogNotice("App") << "Frontend: " << FRONTEND_VERSION;
 	ofLogNotice("GL") << "Renderer: " << reinterpret_cast<const char *>(glGetString(GL_RENDERER));
 	ofLogNotice("GL") << "Version:  " << reinterpret_cast<const char *>(glGetString(GL_VERSION));
 	glowCompositor.setup();

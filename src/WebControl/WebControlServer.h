@@ -71,6 +71,7 @@ private:
 	void handleSaveProjection(struct mg_connection * conn, const std::string & requestId);
 	void handleResetProjection(struct mg_connection * conn, const std::string & requestId);
 	void handleSetProjectionCalibration(struct mg_connection * conn, const ofJson & root, const std::string & requestId);
+	void handleSetProjectionGrid(struct mg_connection * conn, const ofJson & root, const std::string & requestId);
 	void broadcastProjectionChanged();
 
 	// Preset handlers

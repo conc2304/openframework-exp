@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <unordered_map>
 #if defined(__APPLE__) || defined(__linux__)
 #include <arpa/inet.h>
 #include <ifaddrs.h>
@@ -213,7 +214,10 @@ void WebControlServer::update() {
 		}
 	}
 	if(doReload) {
-		broadcastJson({{"type", "maskChanged"}, {"maskVersion", maskVersion_}});
+		ofJson msg;
+		msg["type"] = "maskChanged";
+		msg["maskVersion"] = maskVersion_.load();
+		broadcastJson(msg);
 	}
 }
 
@@ -285,6 +289,9 @@ void WebControlServer::sendAck(struct mg_connection * conn, const std::string & 
 void WebControlServer::sendSchemaAndState(struct mg_connection * conn) {
 	sendJson(conn, buildParamSchemaMessage(bindings_));
 	sendJson(conn, buildFullStateMessage());
+	if(projectionMapper_) {
+		sendJson(conn, {{"type", "projectionChanged"}, {"projection", buildProjectionJson()}});
+	}
 }
 
 void WebControlServer::broadcastJson(const ofJson & msg) {
@@ -321,11 +328,20 @@ ofJson WebControlServer::buildProjectionJson() const {
 		return ofJson::object();
 	}
 	const auto corners = projectionMapper_->getCornersNormalized();
-	ofJson arr = ofJson::array();
-	for(const auto & c : corners) {
-		arr.push_back({{"x", c.x}, {"y", c.y}});
-	}
-	return {{"corners", arr}, {"calibrating", projectionMapper_->isCalibrating()}};
+	// corners[0]=TL, [1]=TR, [2]=BR, [3]=BL
+	ofJson cornersObj = {
+	    {"topLeft",     {{"x", corners[0].x}, {"y", corners[0].y}}},
+	    {"topRight",    {{"x", corners[1].x}, {"y", corners[1].y}}},
+	    {"bottomRight", {{"x", corners[2].x}, {"y", corners[2].y}}},
+	    {"bottomLeft",  {{"x", corners[3].x}, {"y", corners[3].y}}}
+	};
+	return {
+	    {"corners",           cornersObj},
+	    {"calibrationEnabled", projectionMapper_->isCalibrating()},
+	    {"testGridEnabled",    projectionMapper_->isTestGridEnabled()},
+	    {"gridSize",           projectionMapper_->testGridGridSize()},
+	    {"dirty",              projectionMapper_->isCornersDirty()}
+	};
 }
 
 ofJson WebControlServer::buildPresetsJson() const {
@@ -434,6 +450,10 @@ void WebControlServer::handleClientMessage(struct mg_connection * conn, const of
 	}
 	if(t == "setProjectionCalibration") {
 		handleSetProjectionCalibration(conn, root, requestId);
+		return;
+	}
+	if(t == "setProjectionGrid") {
+		handleSetProjectionGrid(conn, root, requestId);
 		return;
 	}
 
@@ -563,16 +583,29 @@ void WebControlServer::handleSetProjectionCorner(struct mg_connection * conn, co
 		sendAck(conn, requestId, false, "Projection mapper not available");
 		return;
 	}
-	if(!root.contains("index") || !root["index"].is_number() ||
-	   !root.contains("x") || !root["x"].is_number() ||
-	   !root.contains("y") || !root["y"].is_number()) {
-		sendAck(conn, requestId, false, "Missing index, x, or y");
+
+	static const std::unordered_map<std::string, int> kCornerIndex = {
+	    {"topLeft", 0}, {"topRight", 1}, {"bottomRight", 2}, {"bottomLeft", 3}
+	};
+
+	if(!root.contains("corner") || !root["corner"].is_string() ||
+	   !root.contains("point") || !root["point"].is_object() ||
+	   !root["point"].contains("x") || !root["point"]["x"].is_number() ||
+	   !root["point"].contains("y") || !root["point"]["y"].is_number()) {
+		sendAck(conn, requestId, false, "Expected: corner (string), point.x, point.y");
 		return;
 	}
-	const int index = root["index"].get<int>();
-	const float x = root["x"].get<float>();
-	const float y = root["y"].get<float>();
-	projectionMapper_->setCornerNormalized(index, x, y);
+
+	const std::string name = root["corner"].get<std::string>();
+	auto it = kCornerIndex.find(name);
+	if(it == kCornerIndex.end()) {
+		sendAck(conn, requestId, false, "corner must be topLeft|topRight|bottomRight|bottomLeft");
+		return;
+	}
+
+	const float x = root["point"]["x"].get<float>();
+	const float y = root["point"]["y"].get<float>();
+	projectionMapper_->setCornerNormalized(it->second, x, y);
 	broadcastProjectionChanged();
 	sendAck(conn, requestId, true);
 }
@@ -582,20 +615,30 @@ void WebControlServer::handleSetProjectionCorners(struct mg_connection * conn, c
 		sendAck(conn, requestId, false, "Projection mapper not available");
 		return;
 	}
-	if(!root.contains("corners") || !root["corners"].is_array() || root["corners"].size() != 4) {
-		sendAck(conn, requestId, false, "corners must be array of 4 {x,y} objects");
+
+	if(!root.contains("corners") || !root["corners"].is_object()) {
+		sendAck(conn, requestId, false, "corners must be object with topLeft/topRight/bottomRight/bottomLeft");
 		return;
 	}
+
+	const ofJson & c = root["corners"];
+	const std::array<const char *, 4> names = {"topLeft", "topRight", "bottomRight", "bottomLeft"};
 	std::array<glm::vec2, 4> corners {};
+
 	for(int i = 0; i < 4; ++i) {
-		const auto & c = root["corners"][static_cast<std::size_t>(i)];
-		if(!c.contains("x") || !c.contains("y") || !c["x"].is_number() || !c["y"].is_number()) {
-			sendAck(conn, requestId, false, "Each corner must have numeric x and y");
+		const char * name = names[static_cast<std::size_t>(i)];
+		if(!c.contains(name) || !c[name].is_object() ||
+		   !c[name].contains("x") || !c[name]["x"].is_number() ||
+		   !c[name].contains("y") || !c[name]["y"].is_number()) {
+			sendAck(conn, requestId, false, std::string("Missing or invalid corner: ") + name);
 			return;
 		}
-		corners[static_cast<std::size_t>(i)] = {glm::clamp(c["x"].get<float>(), 0.f, 1.f),
-		                                         glm::clamp(c["y"].get<float>(), 0.f, 1.f)};
+		corners[static_cast<std::size_t>(i)] = {
+		    glm::clamp(c[name]["x"].get<float>(), 0.f, 1.f),
+		    glm::clamp(c[name]["y"].get<float>(), 0.f, 1.f)
+		};
 	}
+
 	projectionMapper_->setAllCornersNormalized(corners);
 	broadcastProjectionChanged();
 	sendAck(conn, requestId, true);
@@ -607,6 +650,7 @@ void WebControlServer::handleSaveProjection(struct mg_connection * conn, const s
 		return;
 	}
 	projectionMapper_->save("projection_calibration.json");
+	broadcastProjectionChanged();
 	sendAck(conn, requestId, true);
 }
 
@@ -633,8 +677,27 @@ void WebControlServer::handleSetProjectionCalibration(struct mg_connection * con
 	} else {
 		projectionMapper_->toggleCalibrationMode();
 	}
-	broadcastJson({{"type", "projectionCalibrationChanged"},
-	               {"calibrating", projectionMapper_->isCalibrating()}});
+	broadcastProjectionChanged();
+	sendAck(conn, requestId, true);
+}
+
+void WebControlServer::handleSetProjectionGrid(struct mg_connection * conn, const ofJson & root, const std::string & requestId) {
+	if(!projectionMapper_) {
+		sendAck(conn, requestId, false, "Projection mapper not available");
+		return;
+	}
+
+	if(!root.contains("enabled") || !root["enabled"].is_boolean()) {
+		sendAck(conn, requestId, false, "Missing enabled (boolean)");
+		return;
+	}
+
+	const bool enabled = root["enabled"].get<bool>();
+	const int gridSize = (root.contains("gridSize") && root["gridSize"].is_number())
+	                         ? root["gridSize"].get<int>() : 50;
+
+	projectionMapper_->setTestGrid(enabled, gridSize);
+	broadcastProjectionChanged();
 	sendAck(conn, requestId, true);
 }
 
@@ -724,7 +787,7 @@ int WebControlServer::onMaskUpload(struct mg_connection * conn) {
 	}
 
 	if(tooBig) {
-		sendJsonResponse(conn, 413, R"({"ok":false,"error":"File too large (max 10 MB)"})");
+		sendJsonResponse(conn, 413, R"x({"ok":false,"error":"File too large (max 10 MB)"})x");
 		return 1;
 	}
 	if(buf.empty()) {
