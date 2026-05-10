@@ -1,0 +1,62 @@
+#pragma once
+
+#include "Core/AppTypes.h"
+#include "ofMain.h"
+#include <vector>
+
+/// Loads the fireplace mask and builds stone / grout / collision / attraction / normals (on load only).
+class ImageMapProcessor {
+public:
+	void reload();
+
+	bool isLoaded() const { return loaded; }
+	glm::ivec2 imagePixelSize() const;
+
+	/// Builds all derived maps from `mask` (no-op if mask missing). Call after reload.
+	void processDerivedMaps();
+
+	bool hasDerivedMaps() const { return derivedReady; }
+
+	const ofImage & getStoneMask() const { return stoneMask; }
+	const ofImage & getGroutMask() const { return groutMask; }
+	const ofImage & getCollisionMask() const { return collisionMask; }
+	const ofFloatImage & getGroutAttraction() const { return groutAttraction; }
+	/// RG = normalized boundary direction (into grout); B unused.
+	const ofFloatImage & getBoundaryNormals() const { return boundaryNormals; }
+
+	/// Recomputes spawn channels from `groutMask` (call after `processDerivedMaps`, on reload, or when band/min width change).
+	void rebuildSpawnChannels(int bandHeightSim, int minChannelWidthSim);
+
+	const std::vector<SpawnChannel> & getSpawnChannels() const { return spawnChannels; }
+
+	bool canDrawDebugMap(AppTypes::MapDebugView mode) const;
+
+	/// Screen rectangle used to draw the mask for this viewport and fit (same math as drawFit).
+	ofRectangle fittedImageRect(const ofRectangle & viewport, AppTypes::ImageFitMode fit) const;
+
+	void drawFit(const ofRectangle & viewport, AppTypes::ImageFitMode fit) const;
+	void drawFit(const ofRectangle & viewport, AppTypes::ImageFitMode fit, float alpha01) const;
+	void drawDebugMap(AppTypes::MapDebugView mode, const ofRectangle & viewport, AppTypes::ImageFitMode fit) const;
+
+private:
+	bool tryLoad(const std::string & dataRelativePath);
+	void clearDerivedMaps();
+
+	ofImage mask;
+	bool loaded = false;
+	bool derivedReady = false;
+
+	ofImage stoneMask;
+	ofImage groutMask;
+	ofImage collisionMask;
+	ofFloatImage groutAttraction;
+	ofFloatImage boundaryNormals;
+	/// RGB preview of normals for uchar drawing (built with derived maps).
+	ofImage boundaryNormalsDbg;
+
+	/// Scratch for separable blur (sized in processDerivedMaps only).
+	std::vector<float> blurPing;
+	std::vector<float> blurPong;
+
+	std::vector<SpawnChannel> spawnChannels;
+};

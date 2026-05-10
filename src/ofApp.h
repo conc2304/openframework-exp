@@ -1,0 +1,88 @@
+#pragma once
+
+#include "Calibration/CalibrationMapper.h"
+#include "ProjectionMapper.h"
+#include "Controls/ControlPanel.h"
+#include "Controls/ControlRouter.h"
+#include "WebControl/WebControlServer.h"
+#include "Controls/PresetManager.h"
+#include "Core/AppTypes.h"
+#include "ImageMaps/ImageMapProcessor.h"
+#include "Modes/AntMode.h"
+#include "Modes/FireMode.h"
+#include "Modes/InkMode.h"
+#include "Modes/PacmanMode.h"
+#include "Modes/ReactionDiffusionMode.h"
+#include "Modes/TronMode.h"
+#include "Render/GlowCompositor.h"
+#include "Render/WaterRenderer.h"
+#include "Simulation/CollisionField.h"
+#include "Simulation/GroutField.h"
+#include "Simulation/ParticleSystem.h"
+#include "Simulation/WaterField.h"
+#include "Simulation/WetnessBuffer.h"
+#include "ofMain.h"
+
+class ofApp: public ofBaseApp {
+public:
+	void setup() override;
+	void update() override;
+	void draw() override;
+	void exit() override;
+
+	void keyPressed(int key) override;
+	void windowResized(int w, int h) override;
+	void mousePressed(int x, int y, int button) override;
+	void mouseDragged(int x, int y, int button) override;
+	void mouseReleased(int x, int y, int button) override;
+
+private:
+	void drawScene();
+	void resizeFinalSceneFbo(int w, int h);
+	void reloadAssets();
+	/// Clears particles, water, wetness, and the active experience (Tron/Pacman) without reloading disk assets or GUI parameters.
+	void restartSimulation();
+	void resetSimulationState();
+	void setExperienceMode(ExperienceMode m);
+	void resetActiveExperienceMode();
+	void drawDebugOverlay();
+	static const char * modeLabel(AppTypes::AppMode m);
+
+	ImageMapProcessor imageMaps;
+	PresetManager presets;
+	CalibrationMapper calibration;
+	ofFbo finalSceneFbo;
+	ProjectionMapper projectionMapper;
+	CollisionField collisionField;
+	GroutField groutField;
+	ParticleSystem particles;
+	WaterField water;
+	WetnessBuffer wetness;
+	WaterRenderer renderer;
+	GlowCompositor glowCompositor;
+	ControlPanel gui;
+	ControlRouter controlRouter;
+	WebControlServer webControl_;
+
+	AppTypes::AppMode appMode = AppTypes::AppMode::Debug;
+	AppTypes::MapDebugView mapDebugView = AppTypes::MapDebugView::None;
+	ExperienceMode experienceMode = ExperienceMode::Water;
+
+	TronMode tronMode;
+	PacmanMode pacmanAutoMode {ExperienceMode::PacmanAuto};
+	PacmanMode pacmanPlayerMode {ExperienceMode::PacmanPlayer};
+	ReactionDiffusionMode reactionDiffusionMode;
+	FireMode fireMode;
+	AntMode antMode;
+	InkMode inkMode;
+
+	int cachedSpawnBandHeight_ = -1;
+	int cachedMinSpawnChannelWidth_ = -1;
+
+	struct PerfStats {
+		float updateMs = 0;
+		float drawMs = 0;
+		float postMs = 0;
+	};
+	PerfStats perf_;
+};
