@@ -554,6 +554,41 @@ void PresetManager::applyJsonToControlPanel(const ofJson & j) const {
 	setNum(g.pInkColorB, j, "inkColorB");
 }
 
+std::vector<PresetManager::PresetMetadata> PresetManager::getPresetMetadata(const std::string & modeFilter) const {
+	std::vector<PresetMetadata> result;
+	for(std::size_t i = 0; i < presetIds.size(); ++i) {
+		PresetMetadata m;
+		m.id = presetIds[i];
+		const ofJson & j = presetPayloads[i];
+		m.label = (j.contains("label") && j["label"].is_string()) ? j["label"].get<std::string>() : presetIds[i];
+		m.description = (j.contains("description") && j["description"].is_string()) ? j["description"].get<std::string>() : "";
+		m.mode = (j.contains("mode") && j["mode"].is_string()) ? j["mode"].get<std::string>() : "";
+		if(j.contains("tags") && j["tags"].is_array()) {
+			for(const auto & t : j["tags"]) {
+				if(t.is_string()) {
+					m.tags.push_back(t.get<std::string>());
+				}
+			}
+		}
+		m.piSafe = (j.contains("piSafe") && j["piSafe"].is_boolean()) ? j["piSafe"].get<bool>() : false;
+		if(!modeFilter.empty() && !m.mode.empty() && m.mode != modeFilter) {
+			continue;
+		}
+		result.push_back(std::move(m));
+	}
+	return result;
+}
+
+bool PresetManager::loadPreset(const std::string & presetId) {
+	for(std::size_t i = 0; i < presetIds.size(); ++i) {
+		if(presetIds[i] == presetId) {
+			selectByIndex(i);
+			return true;
+		}
+	}
+	return false;
+}
+
 void PresetManager::applyCurrentToRuntime() {
 	if(presetIds.empty() || presetPayloads.size() != presetIds.size() || !controlPanel) {
 		return;

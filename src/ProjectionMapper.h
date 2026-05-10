@@ -32,6 +32,10 @@ public:
 	/// Identity quad in normalized space (full window).
 	void resetCornersNormalized();
 
+	std::array<glm::vec2, 4> getCornersNormalized() const { return cornersNorm; }
+	void setCornerNormalized(int index, float x, float y);
+	void setAllCornersNormalized(const std::array<glm::vec2, 4> & corners);
+
 	void onWindowResize(float windowWidth, float windowHeight);
 
 private:

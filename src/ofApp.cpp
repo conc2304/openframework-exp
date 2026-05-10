@@ -28,7 +28,7 @@ void ofApp::setup() {
 	gui.setExperienceMode(experienceMode);
 	presets.setControlPanel(&gui);
 	controlRouter.setup(gui);
-	webControl_.setup(&controlRouter, 8080);
+	webControl_.setup(&controlRouter, &projectionMapper, &presets, 8080);
 	presets.setControlRouter(&controlRouter);
 	presets.setOnPresetSelected([this]() { restartSimulation(); });
 
@@ -678,6 +678,12 @@ void ofApp::drawDebugOverlay() {
 	const glm::vec2 screenCenter = SimScreenCoords::simToScreen(imgRect, simCenter);
 
 	std::stringstream ss;
+	ss << "WebSocket: " << webControl_.getLocalhostWsUrl();
+	const auto lanUrls = webControl_.getLanWsUrls();
+	if(!lanUrls.empty()) {
+		ss << "  |  LAN: " << lanUrls[0];
+	}
+	ss << "\n";
 	ss << "FPS: " << ofToString(ofGetFrameRate(), 1) << "\n";
 	ss << "upd " << ofToString(perf_.updateMs, 1) << "ms | drw " << ofToString(perf_.drawMs, 1)
 	   << "ms | post " << ofToString(perf_.postMs, 1) << "ms | tot "
@@ -731,7 +737,7 @@ void ofApp::drawDebugOverlay() {
 
 	ofPushStyle();
 	ofSetColor(0, 200);
-	ofDrawRectangle(8, 8, 420, 408);
+	ofDrawRectangle(8, 8, 420, 424);
 	ofSetColor(255);
 	ofDrawBitmapStringHighlight(ss.str(), 14, 22);
 	ofPopStyle();

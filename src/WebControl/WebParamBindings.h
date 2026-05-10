@@ -7,7 +7,7 @@
 
 class ControlRouter;
 
-enum class WebParamType { Float, EnumString, Bool };
+enum class WebParamType { Float, EnumString, Bool, Int };
 
 struct WebParamBinding {
 	std::string publicId;

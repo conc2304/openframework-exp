@@ -30,6 +30,19 @@ void ProjectionMapper::markCornersDirty() {
 	meshDirty_ = true;
 }
 
+void ProjectionMapper::setCornerNormalized(int index, float x, float y) {
+	if(index < 0 || index >= 4) {
+		return;
+	}
+	cornersNorm[static_cast<std::size_t>(index)] = {glm::clamp(x, 0.f, 1.f), glm::clamp(y, 0.f, 1.f)};
+	markCornersDirty();
+}
+
+void ProjectionMapper::setAllCornersNormalized(const std::array<glm::vec2, 4> & corners) {
+	cornersNorm = corners;
+	markCornersDirty();
+}
+
 void ProjectionMapper::resetCornersNormalized() {
 	cornersNorm = {
 		glm::vec2 {0.f, 0.f},

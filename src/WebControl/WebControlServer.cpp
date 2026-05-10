@@ -1,7 +1,10 @@
 #include "WebControlServer.h"
 #include "Controls/ControlRouter.h"
+#include "Controls/PresetManager.h"
+#include "ProjectionMapper.h"
 #include "glm/glm.hpp"
 
+#include <algorithm>
 #include <cstring>
 #if defined(__APPLE__) || defined(__linux__)
 #include <arpa/inet.h>
@@ -17,7 +20,6 @@ extern "C" {
 namespace {
 
 #if defined(__APPLE__) || defined(__linux__)
-/// Log non-loopback IPv4s so you can open the control UI from a phone on the same LAN.
 void logLanUrlsForConnectedInterfaces(int port) {
 	ifaddrs * list = nullptr;
 	if(getifaddrs(&list) != 0) {
@@ -69,13 +71,48 @@ inline bool isWsTextFrame(int bits) {
 	return (static_cast<unsigned char>(bits) & 0x0Fu) == MG_WEBSOCKET_OPCODE_TEXT;
 }
 
+int httpMaskUpload(struct mg_connection * conn, void * cbdata) {
+	return static_cast<WebControlServer *>(cbdata)->onMaskUpload(conn);
+}
+
+int httpMaskImage(struct mg_connection * conn, void * cbdata) {
+	return static_cast<WebControlServer *>(cbdata)->onMaskImage(conn);
+}
+
+int httpOptions(struct mg_connection * conn, void * cbdata) {
+	return static_cast<WebControlServer *>(cbdata)->onOptionsRequest(conn);
+}
+
+int httpNotFound(struct mg_connection * conn, void * cbdata) {
+	return static_cast<WebControlServer *>(cbdata)->onNotFound(conn);
+}
+
+void addCorsHeaders(struct mg_connection * conn) {
+	mg_response_header_add(conn, "Access-Control-Allow-Origin", "*", -1);
+	mg_response_header_add(conn, "Access-Control-Allow-Methods", "GET, POST, OPTIONS", -1);
+	mg_response_header_add(conn, "Access-Control-Allow-Headers", "Content-Type", -1);
+	mg_response_header_add(conn, "Access-Control-Max-Age", "3600", -1);
+}
+
+void sendJsonResponse(struct mg_connection * conn, int status, const std::string & json) {
+	const std::string lenStr = std::to_string(json.size());
+	mg_response_header_start(conn, status);
+	mg_response_header_add(conn, "Content-Type", "application/json", -1);
+	mg_response_header_add(conn, "Content-Length", lenStr.c_str(), -1);
+	addCorsHeaders(conn);
+	mg_response_header_send(conn);
+	mg_write(conn, json.data(), static_cast<int>(json.size()));
+}
+
 } // namespace
 
-void WebControlServer::setup(ControlRouter * router, int port) {
+void WebControlServer::setup(ControlRouter * router, ProjectionMapper * projectionMapper, PresetManager * presetManager, int port) {
 	if(ctx_ != nullptr) {
 		return;
 	}
 	router_ = router;
+	projectionMapper_ = projectionMapper;
+	presetManager_ = presetManager;
 	port_ = port;
 	if(!router_) {
 		ofLogError("WebControlServer") << "setup: ControlRouter is null";
@@ -84,7 +121,6 @@ void WebControlServer::setup(ControlRouter * router, int port) {
 	bindings_ = makeMvpWebBindings(*router_);
 
 	docRootAbs_ = ofToDataPath("web", true);
-	// Bind all IPv4 interfaces explicitly (avoids ambiguity vs localhost-only configs).
 	listenPortsStr_ = "0.0.0.0:" + ofToString(port_);
 
 	const unsigned feats = mg_init_library(MG_FEATURES_FILES | MG_FEATURES_WEBSOCKET);
@@ -100,7 +136,7 @@ void WebControlServer::setup(ControlRouter * router, int port) {
 	    "listening_ports",
 	    listenPortsStr_.c_str(),
 	    "num_threads",
-	    "2",
+	    "4",
 	    "enable_directory_listing",
 	    "no",
 	    "index_files",
@@ -118,8 +154,10 @@ void WebControlServer::setup(ControlRouter * router, int port) {
 	}
 
 	mg_set_websocket_handler(ctx_, "/ws", webWsConnect, webWsReady, webWsData, webWsClose, this);
+	mg_set_request_handler(ctx_, "/api/mask/upload", httpMaskUpload, this);
+	mg_set_request_handler(ctx_, "/api/mask/current.png", httpMaskImage, this);
+	mg_set_request_handler(ctx_, "**", httpNotFound, this);
 
-	// Warning so this shows even if global log level is above OF_LOG_NOTICE (Xcode / Finder launches).
 	ofLogWarning("WebControlServer") << "HTTP + WS ready (this machine): http://127.0.0.1:" << port_
 	                                 << "/  WS /ws  root: " << docRootAbs_;
 	ofLogWarning("WebControlServer") << "listening_ports option: " << listenPortsStr_;
@@ -151,6 +189,8 @@ void WebControlServer::shutdown() {
 		pendingInbound_.clear();
 	}
 	router_ = nullptr;
+	projectionMapper_ = nullptr;
+	presetManager_ = nullptr;
 	bindings_.clear();
 }
 
@@ -160,6 +200,21 @@ void WebControlServer::update() {
 	}
 	processPendingWelcomes();
 	processQueuedMessages();
+
+	// Process any mask reload queued from HTTP thread
+	std::string maskPath;
+	bool doReload = false;
+	{
+		std::lock_guard<std::mutex> lock(maskReloadMutex_);
+		if(pendingMaskReload_) {
+			doReload = true;
+			maskPath = pendingMaskPath_;
+			pendingMaskReload_ = false;
+		}
+	}
+	if(doReload) {
+		broadcastJson({{"type", "maskChanged"}, {"maskVersion", maskVersion_}});
+	}
 }
 
 void WebControlServer::onWsReady(struct mg_connection * conn) {
@@ -204,17 +259,32 @@ void WebControlServer::sendJson(struct mg_connection * conn, const ofJson & msg)
 	mg_unlock_connection(conn);
 }
 
-void WebControlServer::sendError(struct mg_connection * conn, const std::string & message, const std::string & id) {
+void WebControlServer::sendError(struct mg_connection * conn, const std::string & message,
+                                 const std::string & id, const std::string & requestId) {
 	ofJson err = {{"type", "error"}, {"message", message}};
 	if(!id.empty()) {
 		err["id"] = id;
 	}
+	if(!requestId.empty()) {
+		err["requestId"] = requestId;
+	}
 	sendJson(conn, err);
+}
+
+void WebControlServer::sendAck(struct mg_connection * conn, const std::string & requestId, bool ok, const std::string & error) {
+	if(requestId.empty()) {
+		return;
+	}
+	ofJson ack = {{"type", "ack"}, {"requestId", requestId}, {"ok", ok}};
+	if(!ok && !error.empty()) {
+		ack["error"] = error;
+	}
+	sendJson(conn, ack);
 }
 
 void WebControlServer::sendSchemaAndState(struct mg_connection * conn) {
 	sendJson(conn, buildParamSchemaMessage(bindings_));
-	sendJson(conn, buildStateMessage(bindings_));
+	sendJson(conn, buildFullStateMessage());
 }
 
 void WebControlServer::broadcastJson(const ofJson & msg) {
@@ -235,6 +305,78 @@ void WebControlServer::broadcastJson(const ofJson & msg) {
 	}
 }
 
+void WebControlServer::broadcastProjectionChanged() {
+	if(!projectionMapper_) {
+		return;
+	}
+	broadcastJson({{"type", "projectionChanged"}, {"projection", buildProjectionJson()}});
+}
+
+void WebControlServer::broadcastPresetLoaded(const std::string & presetId) {
+	broadcastJson({{"type", "presetLoaded"}, {"presetId", presetId}});
+}
+
+ofJson WebControlServer::buildProjectionJson() const {
+	if(!projectionMapper_) {
+		return ofJson::object();
+	}
+	const auto corners = projectionMapper_->getCornersNormalized();
+	ofJson arr = ofJson::array();
+	for(const auto & c : corners) {
+		arr.push_back({{"x", c.x}, {"y", c.y}});
+	}
+	return {{"corners", arr}, {"calibrating", projectionMapper_->isCalibrating()}};
+}
+
+ofJson WebControlServer::buildPresetsJson() const {
+	if(!presetManager_) {
+		return ofJson::array();
+	}
+	ofJson arr = ofJson::array();
+	for(const auto & m : presetManager_->getPresetMetadata()) {
+		ofJson entry = {{"id", m.id}, {"label", m.label}};
+		if(!m.description.empty()) {
+			entry["description"] = m.description;
+		}
+		if(!m.mode.empty()) {
+			entry["mode"] = m.mode;
+		}
+		if(!m.tags.empty()) {
+			entry["tags"] = m.tags;
+		}
+		if(m.piSafe) {
+			entry["piSafe"] = true;
+		}
+		arr.push_back(std::move(entry));
+	}
+	return arr;
+}
+
+ofJson WebControlServer::buildFullStateMessage() const {
+	ofJson msg;
+	msg["type"] = "fullState";
+
+	// Current param values
+	ofJson values = ofJson::object();
+	for(const auto & b : bindings_) {
+		values[b.publicId] = b.read();
+	}
+	msg["values"] = values;
+
+	// Projection corners
+	if(projectionMapper_) {
+		msg["projection"] = buildProjectionJson();
+	}
+
+	// Active preset
+	if(presetManager_) {
+		msg["preset"] = presetManager_->currentPresetId();
+		msg["presets"] = buildPresetsJson();
+	}
+
+	return msg;
+}
+
 const WebParamBinding * WebControlServer::findBinding(const std::string & publicId) const {
 	for(const auto & b : bindings_) {
 		if(b.publicId == publicId) {
@@ -253,31 +395,88 @@ void WebControlServer::handleClientMessage(struct mg_connection * conn, const of
 		sendError(conn, "Missing type");
 		return;
 	}
+
+	// Extract optional requestId for ack pattern
+	std::string requestId;
+	if(root.contains("requestId") && root["requestId"].is_string()) {
+		requestId = root["requestId"].get<std::string>();
+	}
+
 	const std::string t = root["type"].get<std::string>();
+
 	if(t == "getParamSchema") {
 		sendJson(conn, buildParamSchemaMessage(bindings_));
+		sendAck(conn, requestId, true);
 		return;
 	}
 	if(t == "getState") {
-		sendJson(conn, buildStateMessage(bindings_));
+		sendJson(conn, buildFullStateMessage());
+		sendAck(conn, requestId, true);
 		return;
 	}
+
+	// Projection messages
+	if(t == "setProjectionCorner") {
+		handleSetProjectionCorner(conn, root, requestId);
+		return;
+	}
+	if(t == "setProjectionCorners") {
+		handleSetProjectionCorners(conn, root, requestId);
+		return;
+	}
+	if(t == "saveProjection") {
+		handleSaveProjection(conn, requestId);
+		return;
+	}
+	if(t == "resetProjection") {
+		handleResetProjection(conn, requestId);
+		return;
+	}
+	if(t == "setProjectionCalibration") {
+		handleSetProjectionCalibration(conn, root, requestId);
+		return;
+	}
+
+	// Preset messages
+	if(t == "getPresets") {
+		handleGetPresets(conn, requestId);
+		return;
+	}
+	if(t == "loadPreset") {
+		handleLoadPreset(conn, root, requestId);
+		return;
+	}
+	if(t == "setMode") {
+		// Convenience alias: treat as setParam { id: "experienceMode", value: <mode> }
+		ofJson synthetic = root;
+		synthetic["type"] = "setParam";
+		synthetic["id"] = "experienceMode";
+		handleClientMessage(conn, synthetic);
+		return;
+	}
+
 	if(t != "setParam") {
-		sendError(conn, "Unknown message type");
+		sendError(conn, "Unknown message type", {}, requestId);
+		sendAck(conn, requestId, false, "Unknown message type");
 		return;
 	}
+
+	// setParam
 	if(!root.contains("id") || !root["id"].is_string()) {
-		sendError(conn, "Missing id");
+		sendError(conn, "Missing id", {}, requestId);
+		sendAck(conn, requestId, false, "Missing id");
 		return;
 	}
 	if(!root.contains("value")) {
-		sendError(conn, "Missing value");
+		sendError(conn, "Missing value", {}, requestId);
+		sendAck(conn, requestId, false, "Missing value");
 		return;
 	}
 	const std::string id = root["id"].get<std::string>();
 	const WebParamBinding * binding = findBinding(id);
 	if(binding == nullptr) {
-		sendError(conn, "Unknown parameter id", id);
+		sendError(conn, "Unknown parameter id", id, requestId);
+		sendAck(conn, requestId, false, "Unknown parameter id");
 		return;
 	}
 
@@ -285,7 +484,8 @@ void WebControlServer::handleClientMessage(struct mg_connection * conn, const of
 
 	if(binding->type == WebParamType::Float) {
 		if(!v.is_number()) {
-			sendError(conn, "Invalid value type", id);
+			sendError(conn, "Invalid value type", id, requestId);
+			sendAck(conn, requestId, false, "Invalid value type");
 			return;
 		}
 		float raw = v.get<float>();
@@ -299,34 +499,335 @@ void WebControlServer::handleClientMessage(struct mg_connection * conn, const of
 		}
 		raw = glm::clamp(raw, lo, hi);
 		binding->apply(ofJson(raw));
+		sendAck(conn, requestId, true);
+		return;
+	}
+
+	if(binding->type == WebParamType::Int) {
+		if(!v.is_number()) {
+			sendError(conn, "Invalid value type", id, requestId);
+			sendAck(conn, requestId, false, "Invalid value type");
+			return;
+		}
+		int raw = v.is_number_integer() ? v.get<int>() : static_cast<int>(v.get<float>());
+		int lo = raw;
+		int hi = raw;
+		if(binding->schema.contains("min") && binding->schema["min"].is_number()) {
+			lo = binding->schema["min"].get<int>();
+		}
+		if(binding->schema.contains("max") && binding->schema["max"].is_number()) {
+			hi = binding->schema["max"].get<int>();
+		}
+		raw = glm::clamp(raw, lo, hi);
+		binding->apply(ofJson(raw));
+		sendAck(conn, requestId, true);
 		return;
 	}
 
 	if(binding->type == WebParamType::EnumString) {
 		if(!v.is_string()) {
-			sendError(conn, "Invalid value type", id);
+			sendError(conn, "Invalid value type", id, requestId);
+			sendAck(conn, requestId, false, "Invalid value type");
 			return;
 		}
 		const std::string name = v.get<std::string>();
 		if(!webExperienceModeIsValidName(name)) {
-			sendError(conn, "Invalid enum value", id);
+			sendError(conn, "Invalid enum value", id, requestId);
+			sendAck(conn, requestId, false, "Invalid enum value");
 			return;
 		}
 		binding->apply(v);
+		sendAck(conn, requestId, true);
 		return;
 	}
 
 	if(binding->type == WebParamType::Bool) {
 		if(!v.is_boolean()) {
-			sendError(conn, "Invalid value type", id);
+			sendError(conn, "Invalid value type", id, requestId);
+			sendAck(conn, requestId, false, "Invalid value type");
 			return;
 		}
 		binding->apply(v);
+		sendAck(conn, requestId, true);
 		return;
 	}
 
-	sendError(conn, "Unsupported binding type", id);
+	sendError(conn, "Unsupported binding type", id, requestId);
+	sendAck(conn, requestId, false, "Unsupported binding type");
 }
+
+// ── Projection handlers ───────────────────────────────────────────────────────
+
+void WebControlServer::handleSetProjectionCorner(struct mg_connection * conn, const ofJson & root, const std::string & requestId) {
+	if(!projectionMapper_) {
+		sendAck(conn, requestId, false, "Projection mapper not available");
+		return;
+	}
+	if(!root.contains("index") || !root["index"].is_number() ||
+	   !root.contains("x") || !root["x"].is_number() ||
+	   !root.contains("y") || !root["y"].is_number()) {
+		sendAck(conn, requestId, false, "Missing index, x, or y");
+		return;
+	}
+	const int index = root["index"].get<int>();
+	const float x = root["x"].get<float>();
+	const float y = root["y"].get<float>();
+	projectionMapper_->setCornerNormalized(index, x, y);
+	broadcastProjectionChanged();
+	sendAck(conn, requestId, true);
+}
+
+void WebControlServer::handleSetProjectionCorners(struct mg_connection * conn, const ofJson & root, const std::string & requestId) {
+	if(!projectionMapper_) {
+		sendAck(conn, requestId, false, "Projection mapper not available");
+		return;
+	}
+	if(!root.contains("corners") || !root["corners"].is_array() || root["corners"].size() != 4) {
+		sendAck(conn, requestId, false, "corners must be array of 4 {x,y} objects");
+		return;
+	}
+	std::array<glm::vec2, 4> corners {};
+	for(int i = 0; i < 4; ++i) {
+		const auto & c = root["corners"][static_cast<std::size_t>(i)];
+		if(!c.contains("x") || !c.contains("y") || !c["x"].is_number() || !c["y"].is_number()) {
+			sendAck(conn, requestId, false, "Each corner must have numeric x and y");
+			return;
+		}
+		corners[static_cast<std::size_t>(i)] = {glm::clamp(c["x"].get<float>(), 0.f, 1.f),
+		                                         glm::clamp(c["y"].get<float>(), 0.f, 1.f)};
+	}
+	projectionMapper_->setAllCornersNormalized(corners);
+	broadcastProjectionChanged();
+	sendAck(conn, requestId, true);
+}
+
+void WebControlServer::handleSaveProjection(struct mg_connection * conn, const std::string & requestId) {
+	if(!projectionMapper_) {
+		sendAck(conn, requestId, false, "Projection mapper not available");
+		return;
+	}
+	projectionMapper_->save("projection_calibration.json");
+	sendAck(conn, requestId, true);
+}
+
+void WebControlServer::handleResetProjection(struct mg_connection * conn, const std::string & requestId) {
+	if(!projectionMapper_) {
+		sendAck(conn, requestId, false, "Projection mapper not available");
+		return;
+	}
+	projectionMapper_->resetCornersNormalized();
+	broadcastProjectionChanged();
+	sendAck(conn, requestId, true);
+}
+
+void WebControlServer::handleSetProjectionCalibration(struct mg_connection * conn, const ofJson & root, const std::string & requestId) {
+	if(!projectionMapper_) {
+		sendAck(conn, requestId, false, "Projection mapper not available");
+		return;
+	}
+	if(root.contains("enabled") && root["enabled"].is_boolean()) {
+		const bool want = root["enabled"].get<bool>();
+		if(want != projectionMapper_->isCalibrating()) {
+			projectionMapper_->toggleCalibrationMode();
+		}
+	} else {
+		projectionMapper_->toggleCalibrationMode();
+	}
+	broadcastJson({{"type", "projectionCalibrationChanged"},
+	               {"calibrating", projectionMapper_->isCalibrating()}});
+	sendAck(conn, requestId, true);
+}
+
+// ── Preset handlers ───────────────────────────────────────────────────────────
+
+void WebControlServer::handleGetPresets(struct mg_connection * conn, const std::string & requestId) {
+	ofJson msg = {{"type", "presets"}, {"presets", buildPresetsJson()}};
+	if(presetManager_) {
+		msg["current"] = presetManager_->currentPresetId();
+	}
+	sendJson(conn, msg);
+	sendAck(conn, requestId, true);
+}
+
+void WebControlServer::handleLoadPreset(struct mg_connection * conn, const ofJson & root, const std::string & requestId) {
+	if(!presetManager_) {
+		sendAck(conn, requestId, false, "Preset manager not available");
+		return;
+	}
+	if(!root.contains("presetId") || !root["presetId"].is_string()) {
+		sendAck(conn, requestId, false, "Missing presetId");
+		return;
+	}
+	const std::string presetId = root["presetId"].get<std::string>();
+	if(!presetManager_->loadPreset(presetId)) {
+		sendAck(conn, requestId, false, "Preset not found");
+		return;
+	}
+	broadcastPresetLoaded(presetId);
+	sendAck(conn, requestId, true);
+}
+
+// ── HTTP handlers ─────────────────────────────────────────────────────────────
+
+int WebControlServer::onOptionsRequest(struct mg_connection * conn) {
+	mg_response_header_start(conn, 204);
+	addCorsHeaders(conn);
+	mg_response_header_send(conn);
+	return 1;
+}
+
+int WebControlServer::onMaskUpload(struct mg_connection * conn) {
+	const auto * ri = mg_get_request_info(conn);
+	if(!ri) {
+		return 0;
+	}
+
+	if(std::string(ri->request_method) == "OPTIONS") {
+		return onOptionsRequest(conn);
+	}
+
+	if(std::string(ri->request_method) != "POST") {
+		mg_send_http_error(conn, 405, "Method Not Allowed");
+		return 1;
+	}
+
+	// Determine content type from headers
+	std::string contentType;
+	for(int i = 0; i < ri->num_headers; ++i) {
+		if(std::string(ri->http_headers[i].name) == "Content-Type") {
+			contentType = ri->http_headers[i].value;
+			break;
+		}
+	}
+
+	const bool isPng = contentType.find("image/png") != std::string::npos;
+	const bool isJpeg = contentType.find("image/jpeg") != std::string::npos;
+	const bool isWebp = contentType.find("image/webp") != std::string::npos;
+	if(!isPng && !isJpeg && !isWebp) {
+		sendJsonResponse(conn, 400, R"({"ok":false,"error":"Unsupported file type"})");
+		return 1;
+	}
+
+	// Read body (up to 10 MB)
+	static constexpr std::size_t kMaxMaskBytes = 10 * 1024 * 1024;
+	std::vector<char> buf;
+	buf.reserve(64 * 1024);
+	char chunk[4096];
+	int n;
+	bool tooBig = false;
+	while((n = mg_read(conn, chunk, sizeof(chunk))) > 0) {
+		if(buf.size() + static_cast<std::size_t>(n) > kMaxMaskBytes) {
+			tooBig = true;
+			break;
+		}
+		buf.insert(buf.end(), chunk, chunk + n);
+	}
+
+	if(tooBig) {
+		sendJsonResponse(conn, 413, R"({"ok":false,"error":"File too large (max 10 MB)"})");
+		return 1;
+	}
+	if(buf.empty()) {
+		sendJsonResponse(conn, 400, R"({"ok":false,"error":"Empty body"})");
+		return 1;
+	}
+
+	// Save to disk
+	const std::string savePath = ofToDataPath("images/uploaded_mask.png", true);
+	const ofBuffer ofBuf(buf.data(), buf.size());
+	if(!ofBufferToFile(savePath, ofBuf)) {
+		sendJsonResponse(conn, 500, R"({"ok":false,"error":"Failed to save file"})");
+		return 1;
+	}
+
+	++maskVersion_;
+	{
+		std::lock_guard<std::mutex> lock(maskReloadMutex_);
+		pendingMaskReload_ = true;
+		pendingMaskPath_ = savePath;
+	}
+
+	const std::string imageUrl = "/api/mask/current.png?v=" + std::to_string(maskVersion_);
+	const ofJson resp = {{"ok", true},
+	                     {"mask",
+	                      {{"id", "uploaded-" + std::to_string(maskVersion_)},
+	                       {"name", "uploaded_mask.png"},
+	                       {"imageUrl", imageUrl},
+	                       {"source", "uploaded"}}}};
+	sendJsonResponse(conn, 200, resp.dump());
+	return 1;
+}
+
+int WebControlServer::onMaskImage(struct mg_connection * conn) {
+	const auto * ri = mg_get_request_info(conn);
+	if(!ri) {
+		return 0;
+	}
+
+	if(std::string(ri->request_method) == "OPTIONS") {
+		return onOptionsRequest(conn);
+	}
+
+	// Try uploaded mask first, then default
+	const std::string uploadedPath = ofToDataPath("images/uploaded_mask.png", true);
+	const std::string defaultPath = ofToDataPath("images/fireplace_mask.png", true);
+
+	std::string maskPath;
+	if(ofFile::doesFileExist(uploadedPath)) {
+		maskPath = uploadedPath;
+	} else if(ofFile::doesFileExist(defaultPath)) {
+		maskPath = defaultPath;
+	} else {
+		mg_send_http_error(conn, 404, "Mask not found");
+		return 1;
+	}
+
+	// mg_send_file handles Content-Type, Content-Length, caching, and range requests
+	mg_send_file(conn, maskPath.c_str());
+	return 1;
+}
+
+int WebControlServer::onNotFound(struct mg_connection * conn) {
+	const auto * ri = mg_get_request_info(conn);
+	if(!ri || !ri->local_uri) {
+		return 0;
+	}
+
+	// Handle OPTIONS preflight for any path
+	if(std::string(ri->request_method) == "OPTIONS") {
+		return onOptionsRequest(conn);
+	}
+
+	const std::string uri = ri->local_uri;
+
+	// Don't intercept WebSocket upgrade requests
+	const char * upgrade = mg_get_header(conn, "Upgrade");
+	if(upgrade != nullptr) {
+		return 0;
+	}
+
+	// Check if static file exists in docRoot → let built-in handler serve it
+	const auto lastSlash = uri.rfind('/');
+	const auto lastDot = uri.rfind('.');
+	const bool hasExtension = (lastDot != std::string::npos && lastDot > lastSlash);
+
+	if(hasExtension) {
+		// Has an extension (e.g. .js, .css, .png) — let CivetWeb handle it
+		return 0;
+	}
+
+	// SPA fallback: extensionless URI → serve index.html
+	const std::string indexPath = docRootAbs_ + "/index.html";
+	if(ofFile::doesFileExist(indexPath)) {
+		mg_send_file(conn, indexPath.c_str());
+		return 1;
+	}
+
+	// No index.html — return 0 to let CivetWeb 404 normally
+	return 0;
+}
+
+// ── Main thread event loop ────────────────────────────────────────────────────
 
 void WebControlServer::emitParamChangedForChangedRouterKeys(const ControlRouter & router) {
 	for(const auto & b : bindings_) {
@@ -376,4 +877,40 @@ void WebControlServer::processQueuedMessages() {
 			sendError(frame.conn, "Malformed JSON");
 		}
 	}
+}
+
+std::string WebControlServer::getLocalhostWsUrl() const {
+	return "ws://localhost:" + std::to_string(port_) + "/ws";
+}
+
+std::vector<std::string> WebControlServer::getLanWsUrls() const {
+	std::vector<std::string> urls;
+
+#if defined(__APPLE__) || defined(__linux__)
+	ifaddrs * list = nullptr;
+	if(getifaddrs(&list) != 0) {
+		return urls;
+	}
+	for(ifaddrs * p = list; p != nullptr; p = p->ifa_next) {
+		if(p->ifa_addr == nullptr || p->ifa_addr->sa_family != AF_INET) {
+			continue;
+		}
+		const unsigned flags = p->ifa_flags;
+		if((flags & IFF_UP) == 0 || (flags & IFF_LOOPBACK) != 0) {
+			continue;
+		}
+		auto * sin = reinterpret_cast<struct sockaddr_in *>(p->ifa_addr);
+		char buf[INET_ADDRSTRLEN];
+		if(inet_ntop(AF_INET, &sin->sin_addr, buf, sizeof(buf)) == nullptr) {
+			continue;
+		}
+		if(std::strcmp(buf, "0.0.0.0") == 0) {
+			continue;
+		}
+		urls.push_back("ws://" + std::string(buf) + ":" + std::to_string(port_) + "/ws");
+	}
+	freeifaddrs(list);
+#endif
+
+	return urls;
 }
