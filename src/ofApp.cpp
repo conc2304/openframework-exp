@@ -489,6 +489,21 @@ void ofApp::draw() {
 		const float rawDrawMs = (ofGetElapsedTimeMicros() - tDraw0) / 1000.f;
 		perf_.drawMs += (rawDrawMs - perf_.drawMs) * 0.1f;
 	}
+	if(projectionMapper.isTestGridEnabled()) {
+		const int w = finalSceneFbo.getWidth();
+		const int h = finalSceneFbo.getHeight();
+		const int gs = projectionMapper.testGridGridSize();
+		ofPushStyle();
+		ofSetLineWidth(1.0f);
+		ofSetColor(255, 255, 255, 128);
+		for(int x = 0; x <= w; x += gs) {
+			ofDrawLine(x, 0, x, h);
+		}
+		for(int y = 0; y <= h; y += gs) {
+			ofDrawLine(0, y, w, y);
+		}
+		ofPopStyle();
+	}
 	finalSceneFbo.end();
 
 	ofClear(0, 0, 0, 255);

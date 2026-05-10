@@ -138,9 +138,6 @@ void ProjectionMapper::draw(const ofTexture & texture) {
 	warpGridMesh_.draw();
 	texture.unbind();
 
-	if(testGridEnabled_) {
-		drawTestGrid();
-	}
 	if(calibrationMode_) {
 		drawCalibrationOverlay();
 	}

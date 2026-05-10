@@ -845,8 +845,19 @@ int WebControlServer::onMaskImage(struct mg_connection * conn) {
 		return 1;
 	}
 
-	// mg_send_file handles Content-Type, Content-Length, caching, and range requests
-	mg_send_file(conn, maskPath.c_str());
+	const ofBuffer fileBuf = ofBufferFromFile(maskPath);
+	if(fileBuf.size() == 0) {
+		mg_send_http_error(conn, 500, "Failed to read mask file");
+		return 1;
+	}
+	const std::string lenStr = std::to_string(fileBuf.size());
+	mg_response_header_start(conn, 200);
+	mg_response_header_add(conn, "Content-Type", "image/png", -1);
+	mg_response_header_add(conn, "Content-Length", lenStr.c_str(), -1);
+	mg_response_header_add(conn, "Cache-Control", "no-store", -1);
+	addCorsHeaders(conn);
+	mg_response_header_send(conn);
+	mg_write(conn, fileBuf.getData(), static_cast<int>(fileBuf.size()));
 	return 1;
 }
 
