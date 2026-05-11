@@ -17,8 +17,6 @@ void ControlPanel::exit() {
 
 	bNextPreset.removeListener(this, &ControlPanel::onNext);
 	bPrevPreset.removeListener(this, &ControlPanel::onPrev);
-	bRdReset.removeListener(this, &ControlPanel::onRdReset);
-	bRdDebugSeed.removeListener(this, &ControlPanel::onRdDebugSeed);
 }
 
 void ControlPanel::setExperienceMode(ExperienceMode mode) {
@@ -130,56 +128,6 @@ void ControlPanel::setup(PresetManager & presets) {
 	pacmanGroup.add(pPacmanRecoverySearchRadius);
 	pacmanGroup.add(pPacmanOffscreenMargin);
 
-	reactionDiffusionGroup.setName("ReactionDiffusion");
-	reactionDiffusionGroup.add(pRdResolutionScale);
-	reactionDiffusionGroup.add(pRdQuality);
-	reactionDiffusionGroup.add(pRdIterationsPerFrame);
-	reactionDiffusionGroup.add(pRdMaxUpdateMs);
-	reactionDiffusionGroup.add(pRdDebugMetricsInterval);
-	reactionDiffusionGroup.add(pRdFeed);
-	reactionDiffusionGroup.add(pRdKill);
-	reactionDiffusionGroup.add(pRdDiffusionA);
-	reactionDiffusionGroup.add(pRdDiffusionB);
-	reactionDiffusionGroup.add(pRdDt);
-	reactionDiffusionGroup.add(pRdScale);
-	reactionDiffusionGroup.add(pRdColorMix);
-	reactionDiffusionGroup.add(pRdConstrainToGrout);
-	reactionDiffusionGroup.add(pRdMaskStrength);
-	reactionDiffusionGroup.add(pRdStoneBleed);
-	reactionDiffusionGroup.add(pRdGroutSeedBias);
-	reactionDiffusionGroup.add(pRdEdgeDarkening);
-	reactionDiffusionGroup.add(pRdDebugGroutOverlay);
-	reactionDiffusionGroup.add(pRdSeedCount);
-	reactionDiffusionGroup.add(pRdSeedRadiusMin);
-	reactionDiffusionGroup.add(pRdSeedRadiusMax);
-	reactionDiffusionGroup.add(pRdSeedStrength);
-	reactionDiffusionGroup.add(pRdAutoSeedEnabled);
-	reactionDiffusionGroup.add(pRdAutoSeedRate);
-	reactionDiffusionGroup.add(pRdAutoSeedAmount);
-	reactionDiffusionGroup.add(pRdAutoSeedRadius);
-	reactionDiffusionGroup.add(pRdAutoSeedJitter);
-	reactionDiffusionGroup.add(pRdMovingEmittersEnabled);
-	reactionDiffusionGroup.add(pRdEmitterCount);
-	reactionDiffusionGroup.add(pRdEmitterSpeed);
-	reactionDiffusionGroup.add(pRdEmitterDepositAmount);
-	reactionDiffusionGroup.add(pRdEmitterDepositRadius);
-	reactionDiffusionGroup.add(pRdAdvectionEnabled);
-	reactionDiffusionGroup.add(pRdAdvectionX);
-	reactionDiffusionGroup.add(pRdAdvectionY);
-	reactionDiffusionGroup.add(pRdAdvectionStrength);
-	reactionDiffusionGroup.add(pRdRenderContrast);
-	reactionDiffusionGroup.add(pRdRenderBrightness);
-	reactionDiffusionGroup.add(pRdRenderThreshold);
-	reactionDiffusionGroup.add(pRdRenderGamma);
-	reactionDiffusionGroup.add(pRdRenderThresholdLow);
-	reactionDiffusionGroup.add(pRdRenderThresholdHigh);
-	reactionDiffusionGroup.add(pRdPalette);
-	reactionDiffusionGroup.add(pRdPulseAmount);
-	reactionDiffusionGroup.add(pRdPulseSpeed);
-	reactionDiffusionGroup.add(pRdRenderMode);
-	bRdReset.setup("Reset pattern");
-	bRdDebugSeed.setup("Debug center seed");
-
 	fireGroup.setName("Fire");
 	fireGroup.add(pFireSpawnRate);
 	fireGroup.add(pFireRiseSpeed);
@@ -250,8 +198,6 @@ void ControlPanel::setup(PresetManager & presets) {
 
 	bNextPreset.addListener(this, &ControlPanel::onNext);
 	bPrevPreset.addListener(this, &ControlPanel::onPrev);
-	bRdReset.addListener(this, &ControlPanel::onRdReset);
-	bRdDebugSeed.addListener(this, &ControlPanel::onRdDebugSeed);
 
 	panel.setDefaultHeaderBackgroundColor(ofColor(40, 90, 120));
 
@@ -323,7 +269,6 @@ void ControlPanel::rebuildGui() {
 	const bool isWater = (activeExperienceMode_ == ExperienceMode::Water);
 	const bool isTron = (activeExperienceMode_ == ExperienceMode::Tron);
 	const bool isPacmanAuto = (activeExperienceMode_ == ExperienceMode::PacmanAuto);
-	const bool isReactionDiffusion = (activeExperienceMode_ == ExperienceMode::ReactionDiffusion);
 	const bool isFire = (activeExperienceMode_ == ExperienceMode::Fire);
 	const bool isAnt = (activeExperienceMode_ == ExperienceMode::Ant);
 	const bool isInk = (activeExperienceMode_ == ExperienceMode::Ink);
@@ -362,10 +307,6 @@ void ControlPanel::rebuildGui() {
 		panel.add(tronGroup);
 	} else if(isPacmanAuto) {
 		panel.add(pacmanGroup);
-	} else if(isReactionDiffusion) {
-		panel.add(reactionDiffusionGroup);
-		panel.add(&bRdReset);
-		panel.add(&bRdDebugSeed);
 	} else if(isFire) {
 		panel.add(fireGroup);
 	} else if(isAnt) {
@@ -394,16 +335,7 @@ void ControlPanel::onPrev() {
 
 void ControlPanel::onExperienceModeChanged(int & _) {
 	(void)_;
-	activeExperienceMode_ = static_cast<ExperienceMode>(std::clamp(pExperienceModeIndex.get(), 0, 7));
+	activeExperienceMode_ = static_cast<ExperienceMode>(std::clamp(pExperienceModeIndex.get(), 0, 6));
 	rebuildGui();
 }
 
-void ControlPanel::onRdReset() {
-	const int next = std::min(pRdResetStamp.getMax(), pRdResetStamp.get() + 1);
-	pRdResetStamp.set(next);
-}
-
-void ControlPanel::onRdDebugSeed() {
-	const int next = std::min(pRdDebugSeedStamp.getMax(), pRdDebugSeedStamp.get() + 1);
-	pRdDebugSeedStamp.set(next);
-}

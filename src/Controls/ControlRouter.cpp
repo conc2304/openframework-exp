@@ -77,6 +77,7 @@ void ControlRouter::pullStateFromPanel() {
 	state_.uiShowDebug = g.pShowDebugOverlay.get();
 	state_.layersShowMask = g.pShowMask.get();
 	state_.layersMaskOpacity = g.pMaskOpacity.get();
+	state_.layersMaskInvert = g.pInvertMask.get();
 	state_.layersShowParticles = g.pShowParticles.get();
 	state_.layersShowWetness = g.pShowWetness.get();
 	state_.layersShowWaterField = g.pShowWaterField.get();
@@ -178,55 +179,6 @@ void ControlRouter::pullStateFromPanel() {
 	state_.pacmanRecoverySearchRadius = g.pPacmanRecoverySearchRadius.get();
 	state_.pacmanOffscreenMargin = g.pPacmanOffscreenMargin.get();
 
-	state_.rdFeed = g.pRdFeed.get();
-	state_.rdKill = g.pRdKill.get();
-	state_.rdDiffusionA = g.pRdDiffusionA.get();
-	state_.rdDiffusionB = g.pRdDiffusionB.get();
-	state_.rdDt = g.pRdDt.get();
-	state_.rdScale = g.pRdScale.get();
-	state_.rdColorMix = g.pRdColorMix.get();
-	state_.rdResetTrigger = g.pRdResetStamp.get();
-	state_.rdConstrainToGrout = g.pRdConstrainToGrout.get();
-	state_.rdMaskStrength = g.pRdMaskStrength.get();
-	state_.rdStoneBleed = g.pRdStoneBleed.get();
-	state_.rdGroutSeedBias = g.pRdGroutSeedBias.get();
-	state_.rdEdgeDarkening = g.pRdEdgeDarkening.get();
-	state_.rdDebugGroutOverlay = g.pRdDebugGroutOverlay.get();
-	state_.rdIterationsPerFrame = g.pRdIterationsPerFrame.get();
-	state_.rdSeedCount = g.pRdSeedCount.get();
-	state_.rdSeedRadiusMin = g.pRdSeedRadiusMin.get();
-	state_.rdSeedRadiusMax = g.pRdSeedRadiusMax.get();
-	state_.rdSeedStrength = g.pRdSeedStrength.get();
-	state_.rdAutoSeedEnabled = g.pRdAutoSeedEnabled.get();
-	state_.rdAutoSeedRate = g.pRdAutoSeedRate.get();
-	state_.rdAutoSeedAmount = g.pRdAutoSeedAmount.get();
-	state_.rdAutoSeedRadius = g.pRdAutoSeedRadius.get();
-	state_.rdAutoSeedJitter = g.pRdAutoSeedJitter.get();
-	state_.rdMovingEmittersEnabled = g.pRdMovingEmittersEnabled.get();
-	state_.rdEmitterCount = g.pRdEmitterCount.get();
-	state_.rdEmitterSpeed = g.pRdEmitterSpeed.get();
-	state_.rdEmitterDepositAmount = g.pRdEmitterDepositAmount.get();
-	state_.rdEmitterDepositRadius = g.pRdEmitterDepositRadius.get();
-	state_.rdAdvectionEnabled = g.pRdAdvectionEnabled.get();
-	state_.rdAdvectionX = g.pRdAdvectionX.get();
-	state_.rdAdvectionY = g.pRdAdvectionY.get();
-	state_.rdAdvectionStrength = g.pRdAdvectionStrength.get();
-	state_.rdRenderContrast = g.pRdRenderContrast.get();
-	state_.rdRenderBrightness = g.pRdRenderBrightness.get();
-	state_.rdRenderThreshold = g.pRdRenderThreshold.get();
-	state_.rdRenderGamma = g.pRdRenderGamma.get();
-	state_.rdRenderThresholdLow = g.pRdRenderThresholdLow.get();
-	state_.rdRenderThresholdHigh = g.pRdRenderThresholdHigh.get();
-	state_.rdPalette = g.pRdPalette.get();
-	state_.rdPulseAmount = g.pRdPulseAmount.get();
-	state_.rdPulseSpeed = g.pRdPulseSpeed.get();
-	state_.rdRenderMode = g.pRdRenderMode.get();
-	state_.rdDebugSeedStamp = g.pRdDebugSeedStamp.get();
-	state_.rdResolutionScale = g.pRdResolutionScale.get();
-	state_.rdQuality = g.pRdQuality.get();
-	state_.rdMaxUpdateMs = g.pRdMaxUpdateMs.get();
-	state_.rdDebugMetricsInterval = g.pRdDebugMetricsInterval.get();
-
 	state_.fireSpawnRate = g.pFireSpawnRate.get();
 	state_.fireRiseSpeed = g.pFireRiseSpeed.get();
 	state_.fireDriftAmount = g.pFireDriftAmount.get();
@@ -298,12 +250,13 @@ void ControlRouter::syncStateFromPanelTrackingChanges() {
 		}
 	};
 
-	si(ControlKeys::kAppImageFit, g.pImageFit.get(), state_.appImageFit);
+	sb(ControlKeys::kAppImageFit, g.pImageFit.get(), state_.appImageFit);
 	si(ControlKeys::kAppExperienceMode, g.pExperienceModeIndex.get(), state_.appExperienceMode);
 	sb(ControlKeys::kUiShowGui, g.pShowGui.get(), state_.uiShowGui);
 	sb(ControlKeys::kUiShowDebug, g.pShowDebugOverlay.get(), state_.uiShowDebug);
 	sb(ControlKeys::kLayersShowMask, g.pShowMask.get(), state_.layersShowMask);
 	sf(ControlKeys::kLayersMaskOpacity, g.pMaskOpacity.get(), state_.layersMaskOpacity);
+	sb(ControlKeys::kLayersMaskInvert, g.pInvertMask.get(), state_.layersMaskInvert);
 	sb(ControlKeys::kLayersShowParticles, g.pShowParticles.get(), state_.layersShowParticles);
 	sb(ControlKeys::kLayersShowWetness, g.pShowWetness.get(), state_.layersShowWetness);
 	sb(ControlKeys::kLayersShowWaterField, g.pShowWaterField.get(), state_.layersShowWaterField);
@@ -404,55 +357,6 @@ void ControlRouter::syncStateFromPanelTrackingChanges() {
 	sf(ControlKeys::kPacmanMinProgressDistance, g.pPacmanMinProgressDistance.get(), state_.pacmanMinProgressDistance);
 	si(ControlKeys::kPacmanRecoverySearchRadius, g.pPacmanRecoverySearchRadius.get(), state_.pacmanRecoverySearchRadius);
 	sf(ControlKeys::kPacmanOffscreenMargin, g.pPacmanOffscreenMargin.get(), state_.pacmanOffscreenMargin);
-
-	sf(ControlKeys::kRdFeed, g.pRdFeed.get(), state_.rdFeed);
-	sf(ControlKeys::kRdKill, g.pRdKill.get(), state_.rdKill);
-	sf(ControlKeys::kRdDiffusionA, g.pRdDiffusionA.get(), state_.rdDiffusionA);
-	sf(ControlKeys::kRdDiffusionB, g.pRdDiffusionB.get(), state_.rdDiffusionB);
-	sf(ControlKeys::kRdDt, g.pRdDt.get(), state_.rdDt);
-	sf(ControlKeys::kRdScale, g.pRdScale.get(), state_.rdScale);
-	sf(ControlKeys::kRdColorMix, g.pRdColorMix.get(), state_.rdColorMix);
-	si(ControlKeys::kRdResetTrigger, g.pRdResetStamp.get(), state_.rdResetTrigger);
-	sb(ControlKeys::kRdConstrainToGrout, g.pRdConstrainToGrout.get(), state_.rdConstrainToGrout);
-	sf(ControlKeys::kRdMaskStrength, g.pRdMaskStrength.get(), state_.rdMaskStrength);
-	sf(ControlKeys::kRdStoneBleed, g.pRdStoneBleed.get(), state_.rdStoneBleed);
-	sf(ControlKeys::kRdGroutSeedBias, g.pRdGroutSeedBias.get(), state_.rdGroutSeedBias);
-	sf(ControlKeys::kRdEdgeDarkening, g.pRdEdgeDarkening.get(), state_.rdEdgeDarkening);
-	sb(ControlKeys::kRdDebugGroutOverlay, g.pRdDebugGroutOverlay.get(), state_.rdDebugGroutOverlay);
-	si(ControlKeys::kRdIterationsPerFrame, g.pRdIterationsPerFrame.get(), state_.rdIterationsPerFrame);
-	si(ControlKeys::kRdSeedCount, g.pRdSeedCount.get(), state_.rdSeedCount);
-	si(ControlKeys::kRdSeedRadiusMin, g.pRdSeedRadiusMin.get(), state_.rdSeedRadiusMin);
-	si(ControlKeys::kRdSeedRadiusMax, g.pRdSeedRadiusMax.get(), state_.rdSeedRadiusMax);
-	sf(ControlKeys::kRdSeedStrength, g.pRdSeedStrength.get(), state_.rdSeedStrength);
-	sb(ControlKeys::kRdAutoSeedEnabled, g.pRdAutoSeedEnabled.get(), state_.rdAutoSeedEnabled);
-	sf(ControlKeys::kRdAutoSeedRate, g.pRdAutoSeedRate.get(), state_.rdAutoSeedRate);
-	sf(ControlKeys::kRdAutoSeedAmount, g.pRdAutoSeedAmount.get(), state_.rdAutoSeedAmount);
-	si(ControlKeys::kRdAutoSeedRadius, g.pRdAutoSeedRadius.get(), state_.rdAutoSeedRadius);
-	sf(ControlKeys::kRdAutoSeedJitter, g.pRdAutoSeedJitter.get(), state_.rdAutoSeedJitter);
-	sb(ControlKeys::kRdMovingEmittersEnabled, g.pRdMovingEmittersEnabled.get(), state_.rdMovingEmittersEnabled);
-	si(ControlKeys::kRdEmitterCount, g.pRdEmitterCount.get(), state_.rdEmitterCount);
-	sf(ControlKeys::kRdEmitterSpeed, g.pRdEmitterSpeed.get(), state_.rdEmitterSpeed);
-	sf(ControlKeys::kRdEmitterDepositAmount, g.pRdEmitterDepositAmount.get(), state_.rdEmitterDepositAmount);
-	sf(ControlKeys::kRdEmitterDepositRadius, g.pRdEmitterDepositRadius.get(), state_.rdEmitterDepositRadius);
-	sb(ControlKeys::kRdAdvectionEnabled, g.pRdAdvectionEnabled.get(), state_.rdAdvectionEnabled);
-	sf(ControlKeys::kRdAdvectionX, g.pRdAdvectionX.get(), state_.rdAdvectionX);
-	sf(ControlKeys::kRdAdvectionY, g.pRdAdvectionY.get(), state_.rdAdvectionY);
-	sf(ControlKeys::kRdAdvectionStrength, g.pRdAdvectionStrength.get(), state_.rdAdvectionStrength);
-	sf(ControlKeys::kRdRenderContrast, g.pRdRenderContrast.get(), state_.rdRenderContrast);
-	sf(ControlKeys::kRdRenderBrightness, g.pRdRenderBrightness.get(), state_.rdRenderBrightness);
-	sf(ControlKeys::kRdRenderThreshold, g.pRdRenderThreshold.get(), state_.rdRenderThreshold);
-	sf(ControlKeys::kRdRenderGamma, g.pRdRenderGamma.get(), state_.rdRenderGamma);
-	sf(ControlKeys::kRdRenderThresholdLow, g.pRdRenderThresholdLow.get(), state_.rdRenderThresholdLow);
-	sf(ControlKeys::kRdRenderThresholdHigh, g.pRdRenderThresholdHigh.get(), state_.rdRenderThresholdHigh);
-	si(ControlKeys::kRdPalette, g.pRdPalette.get(), state_.rdPalette);
-	sf(ControlKeys::kRdPulseAmount, g.pRdPulseAmount.get(), state_.rdPulseAmount);
-	sf(ControlKeys::kRdPulseSpeed, g.pRdPulseSpeed.get(), state_.rdPulseSpeed);
-	si(ControlKeys::kRdRenderMode, g.pRdRenderMode.get(), state_.rdRenderMode);
-	si(ControlKeys::kRdDebugSeedStamp, g.pRdDebugSeedStamp.get(), state_.rdDebugSeedStamp);
-	sf(ControlKeys::kRdResolutionScale, g.pRdResolutionScale.get(), state_.rdResolutionScale);
-	si(ControlKeys::kRdQuality, g.pRdQuality.get(), state_.rdQuality);
-	sf(ControlKeys::kRdMaxUpdateMs, g.pRdMaxUpdateMs.get(), state_.rdMaxUpdateMs);
-	sf(ControlKeys::kRdDebugMetricsInterval, g.pRdDebugMetricsInterval.get(), state_.rdDebugMetricsInterval);
 
 	sf(ControlKeys::kFireSpawnRate, g.pFireSpawnRate.get(), state_.fireSpawnRate);
 	sf(ControlKeys::kFireRiseSpeed, g.pFireRiseSpeed.get(), state_.fireRiseSpeed);
@@ -715,102 +619,6 @@ bool ControlRouter::setFloat(const std::string & key, float value, ControlSource
 	if(key == ControlKeys::kPacmanOffscreenMargin) {
 		return applyFloat(key, value, g.pPacmanOffscreenMargin, state_.pacmanOffscreenMargin, source);
 	}
-	if(key == ControlKeys::kRdFeed) {
-		return applyFloat(key, value, g.pRdFeed, state_.rdFeed, source);
-	}
-	if(key == ControlKeys::kRdKill) {
-		return applyFloat(key, value, g.pRdKill, state_.rdKill, source);
-	}
-	if(key == ControlKeys::kRdDiffusionA) {
-		return applyFloat(key, value, g.pRdDiffusionA, state_.rdDiffusionA, source);
-	}
-	if(key == ControlKeys::kRdDiffusionB) {
-		return applyFloat(key, value, g.pRdDiffusionB, state_.rdDiffusionB, source);
-	}
-	if(key == ControlKeys::kRdDt) {
-		return applyFloat(key, value, g.pRdDt, state_.rdDt, source);
-	}
-	if(key == ControlKeys::kRdScale) {
-		return applyFloat(key, value, g.pRdScale, state_.rdScale, source);
-	}
-	if(key == ControlKeys::kRdColorMix) {
-		return applyFloat(key, value, g.pRdColorMix, state_.rdColorMix, source);
-	}
-	if(key == ControlKeys::kRdMaskStrength) {
-		return applyFloat(key, value, g.pRdMaskStrength, state_.rdMaskStrength, source);
-	}
-	if(key == ControlKeys::kRdStoneBleed) {
-		return applyFloat(key, value, g.pRdStoneBleed, state_.rdStoneBleed, source);
-	}
-	if(key == ControlKeys::kRdGroutSeedBias) {
-		return applyFloat(key, value, g.pRdGroutSeedBias, state_.rdGroutSeedBias, source);
-	}
-	if(key == ControlKeys::kRdEdgeDarkening) {
-		return applyFloat(key, value, g.pRdEdgeDarkening, state_.rdEdgeDarkening, source);
-	}
-	if(key == ControlKeys::kRdSeedStrength) {
-		return applyFloat(key, value, g.pRdSeedStrength, state_.rdSeedStrength, source);
-	}
-	if(key == ControlKeys::kRdAutoSeedRate) {
-		return applyFloat(key, value, g.pRdAutoSeedRate, state_.rdAutoSeedRate, source);
-	}
-	if(key == ControlKeys::kRdAutoSeedAmount) {
-		return applyFloat(key, value, g.pRdAutoSeedAmount, state_.rdAutoSeedAmount, source);
-	}
-	if(key == ControlKeys::kRdAutoSeedJitter) {
-		return applyFloat(key, value, g.pRdAutoSeedJitter, state_.rdAutoSeedJitter, source);
-	}
-	if(key == ControlKeys::kRdEmitterSpeed) {
-		return applyFloat(key, value, g.pRdEmitterSpeed, state_.rdEmitterSpeed, source);
-	}
-	if(key == ControlKeys::kRdEmitterDepositAmount) {
-		return applyFloat(key, value, g.pRdEmitterDepositAmount, state_.rdEmitterDepositAmount, source);
-	}
-	if(key == ControlKeys::kRdEmitterDepositRadius) {
-		return applyFloat(key, value, g.pRdEmitterDepositRadius, state_.rdEmitterDepositRadius, source);
-	}
-	if(key == ControlKeys::kRdAdvectionX) {
-		return applyFloat(key, value, g.pRdAdvectionX, state_.rdAdvectionX, source);
-	}
-	if(key == ControlKeys::kRdAdvectionY) {
-		return applyFloat(key, value, g.pRdAdvectionY, state_.rdAdvectionY, source);
-	}
-	if(key == ControlKeys::kRdAdvectionStrength) {
-		return applyFloat(key, value, g.pRdAdvectionStrength, state_.rdAdvectionStrength, source);
-	}
-	if(key == ControlKeys::kRdRenderContrast) {
-		return applyFloat(key, value, g.pRdRenderContrast, state_.rdRenderContrast, source);
-	}
-	if(key == ControlKeys::kRdRenderBrightness) {
-		return applyFloat(key, value, g.pRdRenderBrightness, state_.rdRenderBrightness, source);
-	}
-	if(key == ControlKeys::kRdRenderThreshold) {
-		return applyFloat(key, value, g.pRdRenderThreshold, state_.rdRenderThreshold, source);
-	}
-	if(key == ControlKeys::kRdRenderGamma) {
-		return applyFloat(key, value, g.pRdRenderGamma, state_.rdRenderGamma, source);
-	}
-	if(key == ControlKeys::kRdRenderThresholdLow) {
-		return applyFloat(key, value, g.pRdRenderThresholdLow, state_.rdRenderThresholdLow, source);
-	}
-	if(key == ControlKeys::kRdRenderThresholdHigh) {
-		return applyFloat(key, value, g.pRdRenderThresholdHigh, state_.rdRenderThresholdHigh, source);
-	}
-	if(key == ControlKeys::kRdPulseAmount) {
-		return applyFloat(key, value, g.pRdPulseAmount, state_.rdPulseAmount, source);
-	}
-	if(key == ControlKeys::kRdPulseSpeed) {
-		return applyFloat(key, value, g.pRdPulseSpeed, state_.rdPulseSpeed, source);
-	}
-	if(key == ControlKeys::kRdResolutionScale) {
-		return applyFloat(key, value, g.pRdResolutionScale, state_.rdResolutionScale, source);
-	}
-	if(key == ControlKeys::kRdMaxUpdateMs) {
-		return applyFloat(key, value, g.pRdMaxUpdateMs, state_.rdMaxUpdateMs, source);
-	}
-	if(key == ControlKeys::kRdDebugMetricsInterval) {
-		return applyFloat(key, value, g.pRdDebugMetricsInterval, state_.rdDebugMetricsInterval, source);
-	}
 	if(key == ControlKeys::kFireSpawnRate) {
 		return applyFloat(key, value, g.pFireSpawnRate, state_.fireSpawnRate, source);
 	}
@@ -926,9 +734,6 @@ bool ControlRouter::setInt(const std::string & key, int value, ControlSource sou
 		return false;
 	}
 	ControlPanel & g = *panel_;
-	if(key == ControlKeys::kAppImageFit) {
-		return applyInt(key, value, g.pImageFit, state_.appImageFit, source);
-	}
 	if(key == ControlKeys::kAppExperienceMode) {
 		return applyInt(key, value, g.pExperienceModeIndex, state_.appExperienceMode, source);
 	}
@@ -968,39 +773,6 @@ bool ControlRouter::setInt(const std::string & key, int value, ControlSource sou
 	if(key == ControlKeys::kPacmanRecoverySearchRadius) {
 		return applyInt(key, value, g.pPacmanRecoverySearchRadius, state_.pacmanRecoverySearchRadius, source);
 	}
-	if(key == ControlKeys::kRdResetTrigger) {
-		return applyInt(key, value, g.pRdResetStamp, state_.rdResetTrigger, source);
-	}
-	if(key == ControlKeys::kRdIterationsPerFrame) {
-		return applyInt(key, value, g.pRdIterationsPerFrame, state_.rdIterationsPerFrame, source);
-	}
-	if(key == ControlKeys::kRdSeedCount) {
-		return applyInt(key, value, g.pRdSeedCount, state_.rdSeedCount, source);
-	}
-	if(key == ControlKeys::kRdSeedRadiusMin) {
-		return applyInt(key, value, g.pRdSeedRadiusMin, state_.rdSeedRadiusMin, source);
-	}
-	if(key == ControlKeys::kRdSeedRadiusMax) {
-		return applyInt(key, value, g.pRdSeedRadiusMax, state_.rdSeedRadiusMax, source);
-	}
-	if(key == ControlKeys::kRdAutoSeedRadius) {
-		return applyInt(key, value, g.pRdAutoSeedRadius, state_.rdAutoSeedRadius, source);
-	}
-	if(key == ControlKeys::kRdEmitterCount) {
-		return applyInt(key, value, g.pRdEmitterCount, state_.rdEmitterCount, source);
-	}
-	if(key == ControlKeys::kRdPalette) {
-		return applyInt(key, value, g.pRdPalette, state_.rdPalette, source);
-	}
-	if(key == ControlKeys::kRdRenderMode) {
-		return applyInt(key, value, g.pRdRenderMode, state_.rdRenderMode, source);
-	}
-	if(key == ControlKeys::kRdDebugSeedStamp) {
-		return applyInt(key, value, g.pRdDebugSeedStamp, state_.rdDebugSeedStamp, source);
-	}
-	if(key == ControlKeys::kRdQuality) {
-		return applyInt(key, value, g.pRdQuality, state_.rdQuality, source);
-	}
 	if(key == ControlKeys::kFireWallRedirectAttempts) {
 		return applyInt(key, value, g.pFireWallRedirectAttempts, state_.fireWallRedirectAttempts, source);
 	}
@@ -1029,6 +801,9 @@ bool ControlRouter::setBool(const std::string & key, bool value, ControlSource s
 		return false;
 	}
 	ControlPanel & g = *panel_;
+	if(key == ControlKeys::kAppImageFit) {
+		return applyBool(key, value, g.pImageFit, state_.appImageFit, source);
+	}
 	if(key == ControlKeys::kUiShowGui) {
 		return applyBool(key, value, g.pShowGui, state_.uiShowGui, source);
 	}
@@ -1037,6 +812,9 @@ bool ControlRouter::setBool(const std::string & key, bool value, ControlSource s
 	}
 	if(key == ControlKeys::kLayersShowMask) {
 		return applyBool(key, value, g.pShowMask, state_.layersShowMask, source);
+	}
+	if(key == ControlKeys::kLayersMaskInvert) {
+		return applyBool(key, value, g.pInvertMask, state_.layersMaskInvert, source);
 	}
 	if(key == ControlKeys::kLayersShowParticles) {
 		return applyBool(key, value, g.pShowParticles, state_.layersShowParticles, source);
@@ -1070,21 +848,6 @@ bool ControlRouter::setBool(const std::string & key, bool value, ControlSource s
 	}
 	if(key == ControlKeys::kPacmanDebugEdgeTunnels) {
 		return applyBool(key, value, g.pPacmanDebugEdgeTunnels, state_.pacmanDebugEdgeTunnels, source);
-	}
-	if(key == ControlKeys::kRdConstrainToGrout) {
-		return applyBool(key, value, g.pRdConstrainToGrout, state_.rdConstrainToGrout, source);
-	}
-	if(key == ControlKeys::kRdDebugGroutOverlay) {
-		return applyBool(key, value, g.pRdDebugGroutOverlay, state_.rdDebugGroutOverlay, source);
-	}
-	if(key == ControlKeys::kRdAutoSeedEnabled) {
-		return applyBool(key, value, g.pRdAutoSeedEnabled, state_.rdAutoSeedEnabled, source);
-	}
-	if(key == ControlKeys::kRdMovingEmittersEnabled) {
-		return applyBool(key, value, g.pRdMovingEmittersEnabled, state_.rdMovingEmittersEnabled, source);
-	}
-	if(key == ControlKeys::kRdAdvectionEnabled) {
-		return applyBool(key, value, g.pRdAdvectionEnabled, state_.rdAdvectionEnabled, source);
 	}
 	if(key == ControlKeys::kAntShowAgents) {
 		return applyBool(key, value, g.pAntShowAgents, state_.antShowAgents, source);
@@ -1305,102 +1068,6 @@ float ControlRouter::getFloat(const std::string & key) const {
 	if(key == ControlKeys::kPacmanOffscreenMargin) {
 		return state_.pacmanOffscreenMargin;
 	}
-	if(key == ControlKeys::kRdFeed) {
-		return state_.rdFeed;
-	}
-	if(key == ControlKeys::kRdKill) {
-		return state_.rdKill;
-	}
-	if(key == ControlKeys::kRdDiffusionA) {
-		return state_.rdDiffusionA;
-	}
-	if(key == ControlKeys::kRdDiffusionB) {
-		return state_.rdDiffusionB;
-	}
-	if(key == ControlKeys::kRdDt) {
-		return state_.rdDt;
-	}
-	if(key == ControlKeys::kRdScale) {
-		return state_.rdScale;
-	}
-	if(key == ControlKeys::kRdColorMix) {
-		return state_.rdColorMix;
-	}
-	if(key == ControlKeys::kRdMaskStrength) {
-		return state_.rdMaskStrength;
-	}
-	if(key == ControlKeys::kRdStoneBleed) {
-		return state_.rdStoneBleed;
-	}
-	if(key == ControlKeys::kRdGroutSeedBias) {
-		return state_.rdGroutSeedBias;
-	}
-	if(key == ControlKeys::kRdEdgeDarkening) {
-		return state_.rdEdgeDarkening;
-	}
-	if(key == ControlKeys::kRdSeedStrength) {
-		return state_.rdSeedStrength;
-	}
-	if(key == ControlKeys::kRdAutoSeedRate) {
-		return state_.rdAutoSeedRate;
-	}
-	if(key == ControlKeys::kRdAutoSeedAmount) {
-		return state_.rdAutoSeedAmount;
-	}
-	if(key == ControlKeys::kRdAutoSeedJitter) {
-		return state_.rdAutoSeedJitter;
-	}
-	if(key == ControlKeys::kRdEmitterSpeed) {
-		return state_.rdEmitterSpeed;
-	}
-	if(key == ControlKeys::kRdEmitterDepositAmount) {
-		return state_.rdEmitterDepositAmount;
-	}
-	if(key == ControlKeys::kRdEmitterDepositRadius) {
-		return state_.rdEmitterDepositRadius;
-	}
-	if(key == ControlKeys::kRdAdvectionX) {
-		return state_.rdAdvectionX;
-	}
-	if(key == ControlKeys::kRdAdvectionY) {
-		return state_.rdAdvectionY;
-	}
-	if(key == ControlKeys::kRdAdvectionStrength) {
-		return state_.rdAdvectionStrength;
-	}
-	if(key == ControlKeys::kRdRenderContrast) {
-		return state_.rdRenderContrast;
-	}
-	if(key == ControlKeys::kRdRenderBrightness) {
-		return state_.rdRenderBrightness;
-	}
-	if(key == ControlKeys::kRdRenderThreshold) {
-		return state_.rdRenderThreshold;
-	}
-	if(key == ControlKeys::kRdRenderGamma) {
-		return state_.rdRenderGamma;
-	}
-	if(key == ControlKeys::kRdRenderThresholdLow) {
-		return state_.rdRenderThresholdLow;
-	}
-	if(key == ControlKeys::kRdRenderThresholdHigh) {
-		return state_.rdRenderThresholdHigh;
-	}
-	if(key == ControlKeys::kRdPulseAmount) {
-		return state_.rdPulseAmount;
-	}
-	if(key == ControlKeys::kRdPulseSpeed) {
-		return state_.rdPulseSpeed;
-	}
-	if(key == ControlKeys::kRdResolutionScale) {
-		return state_.rdResolutionScale;
-	}
-	if(key == ControlKeys::kRdMaxUpdateMs) {
-		return state_.rdMaxUpdateMs;
-	}
-	if(key == ControlKeys::kRdDebugMetricsInterval) {
-		return state_.rdDebugMetricsInterval;
-	}
 	if(key == ControlKeys::kFireSpawnRate) {
 		return state_.fireSpawnRate;
 	}
@@ -1510,9 +1177,6 @@ float ControlRouter::getFloat(const std::string & key) const {
 }
 
 int ControlRouter::getInt(const std::string & key) const {
-	if(key == ControlKeys::kAppImageFit) {
-		return state_.appImageFit;
-	}
 	if(key == ControlKeys::kAppExperienceMode) {
 		return state_.appExperienceMode;
 	}
@@ -1552,39 +1216,6 @@ int ControlRouter::getInt(const std::string & key) const {
 	if(key == ControlKeys::kPacmanRecoverySearchRadius) {
 		return state_.pacmanRecoverySearchRadius;
 	}
-	if(key == ControlKeys::kRdResetTrigger) {
-		return state_.rdResetTrigger;
-	}
-	if(key == ControlKeys::kRdIterationsPerFrame) {
-		return state_.rdIterationsPerFrame;
-	}
-	if(key == ControlKeys::kRdSeedCount) {
-		return state_.rdSeedCount;
-	}
-	if(key == ControlKeys::kRdSeedRadiusMin) {
-		return state_.rdSeedRadiusMin;
-	}
-	if(key == ControlKeys::kRdSeedRadiusMax) {
-		return state_.rdSeedRadiusMax;
-	}
-	if(key == ControlKeys::kRdAutoSeedRadius) {
-		return state_.rdAutoSeedRadius;
-	}
-	if(key == ControlKeys::kRdEmitterCount) {
-		return state_.rdEmitterCount;
-	}
-	if(key == ControlKeys::kRdPalette) {
-		return state_.rdPalette;
-	}
-	if(key == ControlKeys::kRdRenderMode) {
-		return state_.rdRenderMode;
-	}
-	if(key == ControlKeys::kRdDebugSeedStamp) {
-		return state_.rdDebugSeedStamp;
-	}
-	if(key == ControlKeys::kRdQuality) {
-		return state_.rdQuality;
-	}
 	if(key == ControlKeys::kFireWallRedirectAttempts) {
 		return state_.fireWallRedirectAttempts;
 	}
@@ -1607,6 +1238,9 @@ int ControlRouter::getInt(const std::string & key) const {
 }
 
 bool ControlRouter::getBool(const std::string & key) const {
+	if(key == ControlKeys::kAppImageFit) {
+		return state_.appImageFit;
+	}
 	if(key == ControlKeys::kUiShowGui) {
 		return state_.uiShowGui;
 	}
@@ -1615,6 +1249,9 @@ bool ControlRouter::getBool(const std::string & key) const {
 	}
 	if(key == ControlKeys::kLayersShowMask) {
 		return state_.layersShowMask;
+	}
+	if(key == ControlKeys::kLayersMaskInvert) {
+		return state_.layersMaskInvert;
 	}
 	if(key == ControlKeys::kLayersShowParticles) {
 		return state_.layersShowParticles;
@@ -1648,21 +1285,6 @@ bool ControlRouter::getBool(const std::string & key) const {
 	}
 	if(key == ControlKeys::kPacmanDebugEdgeTunnels) {
 		return state_.pacmanDebugEdgeTunnels;
-	}
-	if(key == ControlKeys::kRdConstrainToGrout) {
-		return state_.rdConstrainToGrout;
-	}
-	if(key == ControlKeys::kRdDebugGroutOverlay) {
-		return state_.rdDebugGroutOverlay;
-	}
-	if(key == ControlKeys::kRdAutoSeedEnabled) {
-		return state_.rdAutoSeedEnabled;
-	}
-	if(key == ControlKeys::kRdMovingEmittersEnabled) {
-		return state_.rdMovingEmittersEnabled;
-	}
-	if(key == ControlKeys::kRdAdvectionEnabled) {
-		return state_.rdAdvectionEnabled;
 	}
 	if(key == ControlKeys::kAntShowAgents) {
 		return state_.antShowAgents;

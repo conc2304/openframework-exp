@@ -13,12 +13,12 @@ public:
 	void draw();
 	void setExperienceMode(ExperienceMode mode);
 
-	AppTypes::ImageFitMode imageFitMode() const { return static_cast<AppTypes::ImageFitMode>(pImageFit.get()); }
+	AppTypes::ImageFitMode imageFitMode() const { return pImageFit.get() ? AppTypes::ImageFitMode::FullScreen : AppTypes::ImageFitMode::Centered; }
 
 	ofParameter<bool> pShowGui {"showGui", true};
 	ofParameter<bool> pShowDebugOverlay {"showDebugOverlay", true};
-	ofParameter<int> pImageFit {"imageFit", static_cast<int>(AppTypes::ImageFitMode::Centered), 0, 1};
-	ofParameter<int> pExperienceModeIndex {"experienceMode", static_cast<int>(ExperienceMode::Water), 0, 7};
+	ofParameter<bool> pImageFit {"imageFit", false};
+	ofParameter<int> pExperienceModeIndex {"experienceMode", static_cast<int>(ExperienceMode::Water), 0, 6};
 
 	// Accordion-style sections (implemented as toggles + conditional GUI rebuild).
 	ofParameter<bool> showAllSections {"showAllSections", false};
@@ -34,6 +34,7 @@ public:
 	ofParameter<bool> pShowMask {"showMask", true};
 	/// 0..1 alpha applied when drawing the base mask (global, all experiences).
 	ofParameter<float> pMaskOpacity {"maskOpacity", 1.0f, 0.0f, 1.0f};
+	ofParameter<bool> pInvertMask {"invertMask", false};
 	ofParameter<bool> pShowParticles {"showParticles", true};
 	ofParameter<bool> pShowWetness {"showWetness", true};
 	ofParameter<bool> pShowWaterField {"showWaterField", true};
@@ -144,58 +145,6 @@ public:
 	ofParameter<int> pPacmanRecoverySearchRadius {"pacmanRecoverySearchRadius", 12, 2, 48};
 	ofParameter<float> pPacmanOffscreenMargin {"pacmanOffscreenMargin", 4.f, 0.f, 24.f};
 
-	// Reaction diffusion (Gray–Scott). Defaults: worms-like (f,k), 6 substeps, auto-seed on.
-	ofParameter<float> pRdFeed {"rdFeed", 0.078f, 0.01f, 0.1f};
-	ofParameter<float> pRdKill {"rdKill", 0.061f, 0.02f, 0.1f};
-	ofParameter<float> pRdDiffusionA {"rdDiffusionA", 1.f, 0.f, 2.f};
-	ofParameter<float> pRdDiffusionB {"rdDiffusionB", 0.5f, 0.f, 2.f};
-	ofParameter<float> pRdDt {"rdDt", 1.f, 0.05f, 3.f};
-	ofParameter<float> pRdScale {"rdScale", 1.f, 0.2f, 6.f};
-	ofParameter<float> pRdColorMix {"rdColorMix", 0.f, 0.f, 1.f};
-	/// Monotonic stamp; GUI button increments — mapped to `rd.resetTrigger` in ControlRouter.
-	ofParameter<int> pRdResetStamp {"rdResetStamp", 0, 0, 1000000};
-	ofParameter<bool> pRdConstrainToGrout {"rdConstrainGrout", true};
-	ofParameter<float> pRdMaskStrength {"rdMaskStrength", 0.85f, 0.f, 1.f};
-	ofParameter<float> pRdStoneBleed {"rdStoneBleed", 0.12f, 0.f, 1.f};
-	ofParameter<float> pRdGroutSeedBias {"rdGroutSeedBias", 1.f, 0.f, 1.f};
-	ofParameter<float> pRdEdgeDarkening {"rdEdgeDarkening", 0.3f, 0.f, 1.f};
-	ofParameter<bool> pRdDebugGroutOverlay {"rdDebugGroutOverlay", false};
-	ofParameter<int> pRdIterationsPerFrame {"rdIterationsPerFrame", 6, 1, 32};
-	ofParameter<int> pRdSeedCount {"rdSeedCount", 22, 1, 48};
-	ofParameter<int> pRdSeedRadiusMin {"rdSeedRadiusMin", 3, 2, 24};
-	ofParameter<int> pRdSeedRadiusMax {"rdSeedRadiusMax", 8, 2, 24};
-	ofParameter<float> pRdSeedStrength {"rdSeedStrength", 1.f, 0.05f, 2.f};
-	ofParameter<bool> pRdAutoSeedEnabled {"rdAutoSeedEnabled", true};
-	ofParameter<float> pRdAutoSeedRate {"rdAutoSeedRate", 1.2f, 0.f, 4.f};
-	ofParameter<float> pRdAutoSeedAmount {"rdAutoSeedAmount", 0.65f, 0.f, 1.f};
-	ofParameter<int> pRdAutoSeedRadius {"rdAutoSeedRadius", 4, 1, 12};
-	ofParameter<float> pRdAutoSeedJitter {"rdAutoSeedJitter", 1.f, 0.f, 8.f};
-	ofParameter<bool> pRdMovingEmittersEnabled {"rdMovingEmitters", false};
-	ofParameter<int> pRdEmitterCount {"rdEmitterCount", 4, 0, 24};
-	ofParameter<float> pRdEmitterSpeed {"rdEmitterSpeed", 14.f, 0.f, 80.f};
-	ofParameter<float> pRdEmitterDepositAmount {"rdEmitterDepositAmt", 0.22f, 0.f, 1.f};
-	ofParameter<float> pRdEmitterDepositRadius {"rdEmitterDepositRad", 2.5f, 0.5f, 8.f};
-	ofParameter<bool> pRdAdvectionEnabled {"rdAdvectionEnabled", false};
-	ofParameter<float> pRdAdvectionX {"rdAdvectionX", 0.35f, -1.f, 1.f};
-	ofParameter<float> pRdAdvectionY {"rdAdvectionY", 0.12f, -1.f, 1.f};
-	ofParameter<float> pRdAdvectionStrength {"rdAdvectionStrength", 0.06f, 0.f, 0.5f};
-	ofParameter<float> pRdRenderContrast {"rdRenderContrast", 1.45f, 0.2f, 4.f};
-	ofParameter<float> pRdRenderBrightness {"rdRenderBrightness", 1.15f, 0.1f, 3.f};
-	ofParameter<float> pRdRenderThreshold {"rdRenderThreshold", 0.5f, 0.f, 1.f};
-	ofParameter<float> pRdRenderGamma {"rdRenderGamma", 0.88f, 0.2f, 3.f};
-	ofParameter<float> pRdRenderThresholdLow {"rdRenderThreshLow", 0.02f, 0.f, 0.98f};
-	ofParameter<float> pRdRenderThresholdHigh {"rdRenderThreshHigh", 0.55f, 0.02f, 1.f};
-	ofParameter<int> pRdPalette {"rdPalette", 0, 0, 3};
-	ofParameter<float> pRdPulseAmount {"rdPulseAmount", 0.06f, 0.f, 0.5f};
-	ofParameter<float> pRdPulseSpeed {"rdPulseSpeed", 1.4f, 0.f, 6.f};
-	ofParameter<int> pRdRenderMode {"rdRenderMode", 0, 0, 3};
-	/// Monotonic stamp; GUI "Debug center seed" increments — mapped to `rd.debugSeedStamp`.
-	ofParameter<int> pRdDebugSeedStamp {"rdDebugSeedStamp", 0, 0, 1000000};
-	ofParameter<float> pRdResolutionScale {"rdResolutionScale", 0.25f, 0.25f, 1.f};
-	ofParameter<int> pRdQuality {"rdQuality", 0, 0, 2};
-	ofParameter<float> pRdMaxUpdateMs {"rdMaxUpdateMs", 10.f, 0.f, 50.f};
-	ofParameter<float> pRdDebugMetricsInterval {"rdDebugMetricsInterval", 0.25f, 0.f, 2.f};
-
 	// Fire (embers).
 	ofParameter<float> pFireSpawnRate {"fireSpawnRate", 140.f, 0.f, 400.f};
 	ofParameter<float> pFireRiseSpeed {"fireRiseSpeed", 120.f, 10.f, 420.f};
@@ -255,8 +204,6 @@ private:
 	void onNext();
 	void onPrev();
 	void onExperienceModeChanged(int & _);
-	void onRdReset();
-	void onRdDebugSeed();
 
 	PresetManager * presetManager = nullptr;
 	bool isUpdatingSectionToggles_ = false;
@@ -272,10 +219,7 @@ private:
 	ofParameterGroup renderingGroup;
 	ofParameterGroup tronGroup;
 	ofParameterGroup pacmanGroup;
-	ofParameterGroup reactionDiffusionGroup;
 	ofParameterGroup fireGroup;
 	ofParameterGroup antGroup;
 	ofParameterGroup inkGroup;
-	ofxButton bRdReset;
-	ofxButton bRdDebugSeed;
 };

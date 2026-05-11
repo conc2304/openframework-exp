@@ -8,7 +8,6 @@ enum class ExperienceMode {
 	Tron,
 	PacmanAuto,
 	PacmanPlayer,
-	ReactionDiffusion,
 	Fire,
 	Ant,
 	Ink
@@ -20,7 +19,6 @@ inline std::string experienceModeLabel(ExperienceMode mode) {
 		case ExperienceMode::Tron: return "Tron";
 		case ExperienceMode::PacmanAuto: return "PacmanAuto";
 		case ExperienceMode::PacmanPlayer: return "PacmanPlayer";
-		case ExperienceMode::ReactionDiffusion: return "ReactionDiffusion";
 		case ExperienceMode::Fire: return "Fire";
 		case ExperienceMode::Ant: return "Ant";
 		case ExperienceMode::Ink: return "Ink";
@@ -30,7 +28,7 @@ inline std::string experienceModeLabel(ExperienceMode mode) {
 
 inline ExperienceMode cycleExperienceMode(ExperienceMode mode) {
 	const int i = static_cast<int>(mode);
-	const int next = (i + 1) % 8;
+	const int next = (i + 1) % 7;
 	return static_cast<ExperienceMode>(next);
 }
 

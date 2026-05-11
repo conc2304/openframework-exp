@@ -249,70 +249,6 @@ void PresetManager::applyJsonToControlPanel(const ofJson & j) const {
 		presetFloat(j, "pacmanMinProgressDistance", ControlKeys::kPacmanMinProgressDistance);
 		presetInt(j, "pacmanRecoverySearchRadius", ControlKeys::kPacmanRecoverySearchRadius);
 		presetFloat(j, "pacmanOffscreenMargin", ControlKeys::kPacmanOffscreenMargin);
-		presetFloat(j, "rdFeed", ControlKeys::kRdFeed);
-		presetFloat(j, "rdKill", ControlKeys::kRdKill);
-		presetFloat(j, "rdDiffusionA", ControlKeys::kRdDiffusionA);
-		presetFloat(j, "rdDiffusionB", ControlKeys::kRdDiffusionB);
-		presetFloat(j, "rdDt", ControlKeys::kRdDt);
-		presetFloat(j, "rdScale", ControlKeys::kRdScale);
-		presetFloat(j, "rdColorMix", ControlKeys::kRdColorMix);
-		presetBool(j, "rdConstrainToGrout", ControlKeys::kRdConstrainToGrout);
-		presetFloat(j, "rdMaskStrength", ControlKeys::kRdMaskStrength);
-		presetFloat(j, "rdStoneBleed", ControlKeys::kRdStoneBleed);
-		presetFloat(j, "rdGroutSeedBias", ControlKeys::kRdGroutSeedBias);
-		presetFloat(j, "rdEdgeDarkening", ControlKeys::kRdEdgeDarkening);
-		presetBool(j, "rdDebugGroutOverlay", ControlKeys::kRdDebugGroutOverlay);
-		presetInt(j, "rdIterationsPerFrame", ControlKeys::kRdIterationsPerFrame);
-		presetInt(j, "rdSeedCount", ControlKeys::kRdSeedCount);
-		presetInt(j, "rdSeedRadiusMin", ControlKeys::kRdSeedRadiusMin);
-		presetInt(j, "rdSeedRadiusMax", ControlKeys::kRdSeedRadiusMax);
-		if(j.contains("rdSeedRadius") && j["rdSeedRadius"].is_number()) {
-			int rv = 0;
-			if(j["rdSeedRadius"].is_number_integer()) {
-				rv = j["rdSeedRadius"].get<int>();
-			} else {
-				rv = static_cast<int>(std::lround(j["rdSeedRadius"].get<double>()));
-			}
-			const bool hasMin = j.contains("rdSeedRadiusMin") && j["rdSeedRadiusMin"].is_number();
-			const bool hasMax = j.contains("rdSeedRadiusMax") && j["rdSeedRadiusMax"].is_number();
-			if(controlRouter) {
-				if(!hasMin) {
-					controlRouter->setInt(ControlKeys::kRdSeedRadiusMin, rv, ControlSource::Preset);
-				}
-				if(!hasMax) {
-					controlRouter->setInt(ControlKeys::kRdSeedRadiusMax, rv, ControlSource::Preset);
-				}
-			}
-		}
-		presetFloat(j, "rdSeedStrength", ControlKeys::kRdSeedStrength);
-		presetBool(j, "rdAutoSeedEnabled", ControlKeys::kRdAutoSeedEnabled);
-		presetFloat(j, "rdAutoSeedRate", ControlKeys::kRdAutoSeedRate);
-		presetFloat(j, "rdAutoSeedAmount", ControlKeys::kRdAutoSeedAmount);
-		presetInt(j, "rdAutoSeedRadius", ControlKeys::kRdAutoSeedRadius);
-		presetFloat(j, "rdAutoSeedJitter", ControlKeys::kRdAutoSeedJitter);
-		presetBool(j, "rdMovingEmittersEnabled", ControlKeys::kRdMovingEmittersEnabled);
-		presetInt(j, "rdEmitterCount", ControlKeys::kRdEmitterCount);
-		presetFloat(j, "rdEmitterSpeed", ControlKeys::kRdEmitterSpeed);
-		presetFloat(j, "rdEmitterDepositAmount", ControlKeys::kRdEmitterDepositAmount);
-		presetFloat(j, "rdEmitterDepositRadius", ControlKeys::kRdEmitterDepositRadius);
-		presetBool(j, "rdAdvectionEnabled", ControlKeys::kRdAdvectionEnabled);
-		presetFloat(j, "rdAdvectionX", ControlKeys::kRdAdvectionX);
-		presetFloat(j, "rdAdvectionY", ControlKeys::kRdAdvectionY);
-		presetFloat(j, "rdAdvectionStrength", ControlKeys::kRdAdvectionStrength);
-		presetFloat(j, "rdRenderContrast", ControlKeys::kRdRenderContrast);
-		presetFloat(j, "rdRenderBrightness", ControlKeys::kRdRenderBrightness);
-		presetFloat(j, "rdRenderThreshold", ControlKeys::kRdRenderThreshold);
-		presetFloat(j, "rdRenderGamma", ControlKeys::kRdRenderGamma);
-		presetFloat(j, "rdRenderThresholdLow", ControlKeys::kRdRenderThresholdLow);
-		presetFloat(j, "rdRenderThresholdHigh", ControlKeys::kRdRenderThresholdHigh);
-		presetInt(j, "rdPalette", ControlKeys::kRdPalette);
-		presetFloat(j, "rdPulseAmount", ControlKeys::kRdPulseAmount);
-		presetFloat(j, "rdPulseSpeed", ControlKeys::kRdPulseSpeed);
-		presetInt(j, "rdRenderMode", ControlKeys::kRdRenderMode);
-		presetFloat(j, "rdResolutionScale", ControlKeys::kRdResolutionScale);
-		presetInt(j, "rdQuality", ControlKeys::kRdQuality);
-		presetFloat(j, "rdMaxUpdateMs", ControlKeys::kRdMaxUpdateMs);
-		presetFloat(j, "rdDebugMetricsInterval", ControlKeys::kRdDebugMetricsInterval);
 		presetFloat(j, "fireSpawnRate", ControlKeys::kFireSpawnRate);
 		presetFloat(j, "fireRiseSpeed", ControlKeys::kFireRiseSpeed);
 		presetFloat(j, "fireDriftAmount", ControlKeys::kFireDriftAmount);
@@ -449,67 +385,6 @@ void PresetManager::applyJsonToControlPanel(const ofJson & j) const {
 	setNum(g.pPacmanMinProgressDistance, j, "pacmanMinProgressDistance");
 	setNum(g.pPacmanRecoverySearchRadius, j, "pacmanRecoverySearchRadius");
 	setNum(g.pPacmanOffscreenMargin, j, "pacmanOffscreenMargin");
-	setNum(g.pRdFeed, j, "rdFeed");
-	setNum(g.pRdKill, j, "rdKill");
-	setNum(g.pRdDiffusionA, j, "rdDiffusionA");
-	setNum(g.pRdDiffusionB, j, "rdDiffusionB");
-	setNum(g.pRdDt, j, "rdDt");
-	setNum(g.pRdScale, j, "rdScale");
-	setNum(g.pRdColorMix, j, "rdColorMix");
-	setNum(g.pRdConstrainToGrout, j, "rdConstrainToGrout");
-	setNum(g.pRdMaskStrength, j, "rdMaskStrength");
-	setNum(g.pRdStoneBleed, j, "rdStoneBleed");
-	setNum(g.pRdGroutSeedBias, j, "rdGroutSeedBias");
-	setNum(g.pRdEdgeDarkening, j, "rdEdgeDarkening");
-	setNum(g.pRdDebugGroutOverlay, j, "rdDebugGroutOverlay");
-	setNum(g.pRdIterationsPerFrame, j, "rdIterationsPerFrame");
-	setNum(g.pRdSeedCount, j, "rdSeedCount");
-	setNum(g.pRdSeedRadiusMin, j, "rdSeedRadiusMin");
-	setNum(g.pRdSeedRadiusMax, j, "rdSeedRadiusMax");
-	if(j.contains("rdSeedRadius") && j["rdSeedRadius"].is_number()) {
-		int rv = 0;
-		if(j["rdSeedRadius"].is_number_integer()) {
-			rv = j["rdSeedRadius"].get<int>();
-		} else {
-			rv = static_cast<int>(std::lround(j["rdSeedRadius"].get<double>()));
-		}
-		rv = std::clamp(rv, g.pRdSeedRadiusMin.getMin(), g.pRdSeedRadiusMin.getMax());
-		if(!j.contains("rdSeedRadiusMin")) {
-			g.pRdSeedRadiusMin.set(rv);
-		}
-		if(!j.contains("rdSeedRadiusMax")) {
-			g.pRdSeedRadiusMax.set(rv);
-		}
-	}
-	setNum(g.pRdSeedStrength, j, "rdSeedStrength");
-	setNum(g.pRdAutoSeedEnabled, j, "rdAutoSeedEnabled");
-	setNum(g.pRdAutoSeedRate, j, "rdAutoSeedRate");
-	setNum(g.pRdAutoSeedAmount, j, "rdAutoSeedAmount");
-	setNum(g.pRdAutoSeedRadius, j, "rdAutoSeedRadius");
-	setNum(g.pRdAutoSeedJitter, j, "rdAutoSeedJitter");
-	setNum(g.pRdMovingEmittersEnabled, j, "rdMovingEmittersEnabled");
-	setNum(g.pRdEmitterCount, j, "rdEmitterCount");
-	setNum(g.pRdEmitterSpeed, j, "rdEmitterSpeed");
-	setNum(g.pRdEmitterDepositAmount, j, "rdEmitterDepositAmount");
-	setNum(g.pRdEmitterDepositRadius, j, "rdEmitterDepositRadius");
-	setNum(g.pRdAdvectionEnabled, j, "rdAdvectionEnabled");
-	setNum(g.pRdAdvectionX, j, "rdAdvectionX");
-	setNum(g.pRdAdvectionY, j, "rdAdvectionY");
-	setNum(g.pRdAdvectionStrength, j, "rdAdvectionStrength");
-	setNum(g.pRdRenderContrast, j, "rdRenderContrast");
-	setNum(g.pRdRenderBrightness, j, "rdRenderBrightness");
-	setNum(g.pRdRenderThreshold, j, "rdRenderThreshold");
-	setNum(g.pRdRenderGamma, j, "rdRenderGamma");
-	setNum(g.pRdRenderThresholdLow, j, "rdRenderThresholdLow");
-	setNum(g.pRdRenderThresholdHigh, j, "rdRenderThresholdHigh");
-	setNum(g.pRdPalette, j, "rdPalette");
-	setNum(g.pRdPulseAmount, j, "rdPulseAmount");
-	setNum(g.pRdPulseSpeed, j, "rdPulseSpeed");
-	setNum(g.pRdRenderMode, j, "rdRenderMode");
-	setNum(g.pRdResolutionScale, j, "rdResolutionScale");
-	setNum(g.pRdQuality, j, "rdQuality");
-	setNum(g.pRdMaxUpdateMs, j, "rdMaxUpdateMs");
-	setNum(g.pRdDebugMetricsInterval, j, "rdDebugMetricsInterval");
 	setNum(g.pFireSpawnRate, j, "fireSpawnRate");
 	setNum(g.pFireRiseSpeed, j, "fireRiseSpeed");
 	setNum(g.pFireDriftAmount, j, "fireDriftAmount");

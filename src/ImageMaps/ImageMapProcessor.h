@@ -15,6 +15,9 @@ public:
 	/// Builds all derived maps from `mask` (no-op if mask missing). Call after reload.
 	void processDerivedMaps();
 
+	/// Swaps stone/grout classification and reruns processDerivedMaps if the image is loaded.
+	void setInvertMask(bool invert);
+
 	bool hasDerivedMaps() const { return derivedReady; }
 
 	const ofImage & getStoneMask() const { return stoneMask; }
@@ -45,6 +48,7 @@ private:
 	ofImage mask;
 	bool loaded = false;
 	bool derivedReady = false;
+	bool invertMask_ = false;
 
 	ofImage stoneMask;
 	ofImage groutMask;

@@ -126,6 +126,16 @@ void ImageMapProcessor::clearDerivedMaps() {
 	blurPong.clear();
 }
 
+void ImageMapProcessor::setInvertMask(bool invert) {
+	if(invertMask_ == invert) {
+		return;
+	}
+	invertMask_ = invert;
+	if(loaded) {
+		processDerivedMaps();
+	}
+}
+
 void ImageMapProcessor::processDerivedMaps() {
 	clearDerivedMaps();
 
@@ -157,7 +167,8 @@ void ImageMapProcessor::processDerivedMaps() {
 	for(int y = 0; y < h; ++y) {
 		for(int x = 0; x < w; ++x) {
 			const ofColor c = mp.getColor(x, y);
-			const uint8_t stone = luminanceOf(c) >= static_cast<float>(kStoneThreshold) ? 255 : 0;
+			const uint8_t raw = luminanceOf(c) >= static_cast<float>(kStoneThreshold) ? 255 : 0;
+			const uint8_t stone = invertMask_ ? (255 - raw) : raw;
 			stonePix.setColor(x, y, ofColor(stone));
 			groutPix.setColor(x, y, ofColor(static_cast<uint8_t>(255 - stone)));
 		}

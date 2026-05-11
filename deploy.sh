@@ -5,6 +5,7 @@ rsync -avz --delete \
   --exclude bin/ \
   --exclude obj/ \
   --exclude .git/ \
+  --exclude .claude/ \
   "/Users/joseconchello/Desktop/My Documents/code/openframework-exp/" \
   conc@192.168.0.26:~/openFrameworks/apps/myApps/FireplaceWaterfall/
 

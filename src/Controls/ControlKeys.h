@@ -13,6 +13,7 @@ inline constexpr char kUiShowDebug[] = "ui.showDebug";
 
 inline constexpr char kLayersShowMask[] = "layers.showMask";
 inline constexpr char kLayersMaskOpacity[] = "layers.maskOpacity";
+inline constexpr char kLayersMaskInvert[] = "layers.invertMask";
 inline constexpr char kLayersShowParticles[] = "layers.showParticles";
 inline constexpr char kLayersShowWetness[] = "layers.showWetness";
 inline constexpr char kLayersShowWaterField[] = "layers.showWaterField";
@@ -118,56 +119,6 @@ inline constexpr char kPacmanMinProgressDistance[] = "pacman.minProgressDistance
 inline constexpr char kPacmanRecoverySearchRadius[] = "pacman.recoverySearchRadius";
 inline constexpr char kPacmanOffscreenMargin[] = "pacman.offscreenMargin";
 
-// --- Reaction diffusion (Gray–Scott) ---
-inline constexpr char kRdFeed[] = "rd.feed";
-inline constexpr char kRdKill[] = "rd.kill";
-inline constexpr char kRdDiffusionA[] = "rd.diffusionA";
-inline constexpr char kRdDiffusionB[] = "rd.diffusionB";
-inline constexpr char kRdDt[] = "rd.dt";
-inline constexpr char kRdScale[] = "rd.scale";
-inline constexpr char kRdColorMix[] = "rd.colorMix";
-inline constexpr char kRdResetTrigger[] = "rd.resetTrigger";
-inline constexpr char kRdConstrainToGrout[] = "rd.constrainToGrout";
-inline constexpr char kRdMaskStrength[] = "rd.maskStrength";
-inline constexpr char kRdStoneBleed[] = "rd.stoneBleed";
-inline constexpr char kRdGroutSeedBias[] = "rd.groutSeedBias";
-inline constexpr char kRdEdgeDarkening[] = "rd.edgeDarkening";
-inline constexpr char kRdDebugGroutOverlay[] = "rd.debugGroutOverlay";
-inline constexpr char kRdIterationsPerFrame[] = "rd.iterationsPerFrame";
-inline constexpr char kRdSeedCount[] = "rd.seedCount";
-inline constexpr char kRdSeedRadiusMin[] = "rd.seedRadiusMin";
-inline constexpr char kRdSeedRadiusMax[] = "rd.seedRadiusMax";
-inline constexpr char kRdSeedStrength[] = "rd.seedStrength";
-inline constexpr char kRdAutoSeedEnabled[] = "rd.autoSeedEnabled";
-inline constexpr char kRdAutoSeedRate[] = "rd.autoSeedRate";
-inline constexpr char kRdAutoSeedAmount[] = "rd.autoSeedAmount";
-inline constexpr char kRdAutoSeedRadius[] = "rd.autoSeedRadius";
-inline constexpr char kRdAutoSeedJitter[] = "rd.autoSeedJitter";
-inline constexpr char kRdMovingEmittersEnabled[] = "rd.movingEmittersEnabled";
-inline constexpr char kRdEmitterCount[] = "rd.emitterCount";
-inline constexpr char kRdEmitterSpeed[] = "rd.emitterSpeed";
-inline constexpr char kRdEmitterDepositAmount[] = "rd.emitterDepositAmount";
-inline constexpr char kRdEmitterDepositRadius[] = "rd.emitterDepositRadius";
-inline constexpr char kRdAdvectionEnabled[] = "rd.advectionEnabled";
-inline constexpr char kRdAdvectionX[] = "rd.advectionX";
-inline constexpr char kRdAdvectionY[] = "rd.advectionY";
-inline constexpr char kRdAdvectionStrength[] = "rd.advectionStrength";
-inline constexpr char kRdRenderContrast[] = "rd.renderContrast";
-inline constexpr char kRdRenderBrightness[] = "rd.renderBrightness";
-inline constexpr char kRdRenderThreshold[] = "rd.renderThreshold";
-inline constexpr char kRdRenderGamma[] = "rd.renderGamma";
-inline constexpr char kRdRenderThresholdLow[] = "rd.renderThresholdLow";
-inline constexpr char kRdRenderThresholdHigh[] = "rd.renderThresholdHigh";
-inline constexpr char kRdPalette[] = "rd.palette";
-inline constexpr char kRdPulseAmount[] = "rd.pulseAmount";
-inline constexpr char kRdPulseSpeed[] = "rd.pulseSpeed";
-inline constexpr char kRdRenderMode[] = "rd.renderMode";
-inline constexpr char kRdDebugSeedStamp[] = "rd.debugSeedStamp";
-inline constexpr char kRdResolutionScale[] = "rd.resolutionScale";
-inline constexpr char kRdQuality[] = "rd.quality";
-inline constexpr char kRdMaxUpdateMs[] = "rd.maxUpdateMs";
-inline constexpr char kRdDebugMetricsInterval[] = "rd.debugMetricsInterval";
-
 // --- Fire (embers) ---
 inline constexpr char kFireSpawnRate[] = "fire.spawnRate";
 inline constexpr char kFireRiseSpeed[] = "fire.riseSpeed";
@@ -217,6 +168,6 @@ inline constexpr char kInkColorG[] = "ink.colorG";
 inline constexpr char kInkColorB[] = "ink.colorB";
 
 /// Number of distinct router keys (for diagnostics; keep in sync with setFloat/setInt/setBool branches).
-inline constexpr std::size_t kRoutedKeyCount = 187;
+inline constexpr std::size_t kRoutedKeyCount = 140;
 
 } // namespace ControlKeys

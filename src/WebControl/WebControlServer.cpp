@@ -474,6 +474,10 @@ void WebControlServer::handleClientMessage(struct mg_connection * conn, const of
 		handleClientMessage(conn, synthetic);
 		return;
 	}
+	if(t == "resetSimulation") {
+		handleResetSimulation(conn, requestId);
+		return;
+	}
 
 	if(t != "setParam") {
 		sendError(conn, "Unknown message type", {}, requestId);
@@ -730,7 +734,68 @@ void WebControlServer::handleLoadPreset(struct mg_connection * conn, const ofJso
 	sendAck(conn, requestId, true);
 }
 
+void WebControlServer::handleResetSimulation(struct mg_connection * conn, const std::string & requestId) {
+	if(onSimulationReset_) {
+		onSimulationReset_();
+	}
+	broadcastJson({{"type", "simulationReset"}});
+	sendAck(conn, requestId, true);
+}
+
 // ── HTTP handlers ─────────────────────────────────────────────────────────────
+
+/// Extracts image bytes and MIME type from a multipart/form-data body.
+/// Finds the first part (any field name) and copies its payload into outBytes.
+static bool parseMultipart(const std::vector<char> & body,
+                            const std::string & contentType,
+                            std::vector<char> & outBytes,
+                            std::string & outMimeType) {
+	auto bPos = contentType.find("boundary=");
+	if(bPos == std::string::npos) return false;
+	std::string bValue = contentType.substr(bPos + 9);
+	if(!bValue.empty() && bValue.front() == '"') {
+		bValue = bValue.substr(1);
+		const auto endQ = bValue.find('"');
+		if(endQ != std::string::npos) bValue.resize(endQ);
+	} else {
+		const auto end = bValue.find_first_of("; \r\n");
+		if(end != std::string::npos) bValue.resize(end);
+	}
+	if(bValue.empty()) return false;
+	const std::string boundary = "--" + bValue;
+
+	const std::string bodyStr(body.data(), body.size());
+
+	auto pos = bodyStr.find(boundary);
+	if(pos == std::string::npos) return false;
+	pos += boundary.size();
+	if(pos + 2 > bodyStr.size() || bodyStr[pos] != '\r' || bodyStr[pos + 1] != '\n') return false;
+	pos += 2;
+
+	const auto headersEnd = bodyStr.find("\r\n\r\n", pos);
+	if(headersEnd == std::string::npos) return false;
+
+	const std::string partHeaders = bodyStr.substr(pos, headersEnd - pos);
+	for(const auto * key : {"Content-Type:", "content-type:"}) {
+		const auto ctPos = partHeaders.find(key);
+		if(ctPos == std::string::npos) continue;
+		auto valStart = ctPos + std::strlen(key);
+		while(valStart < partHeaders.size() && partHeaders[valStart] == ' ') ++valStart;
+		auto valEnd = partHeaders.find("\r\n", valStart);
+		if(valEnd == std::string::npos) valEnd = partHeaders.size();
+		outMimeType = partHeaders.substr(valStart, valEnd - valStart);
+		break;
+	}
+
+	const auto dataStart = headersEnd + 4;
+	const std::string closing = "\r\n" + boundary;
+	const auto dataEnd = bodyStr.find(closing, dataStart);
+	if(dataEnd == std::string::npos) return false;
+
+	outBytes.assign(body.begin() + static_cast<std::ptrdiff_t>(dataStart),
+	                body.begin() + static_cast<std::ptrdiff_t>(dataEnd));
+	return true;
+}
 
 int WebControlServer::onOptionsRequest(struct mg_connection * conn) {
 	mg_response_header_start(conn, 204);
@@ -763,14 +828,6 @@ int WebControlServer::onMaskUpload(struct mg_connection * conn) {
 		}
 	}
 
-	const bool isPng = contentType.find("image/png") != std::string::npos;
-	const bool isJpeg = contentType.find("image/jpeg") != std::string::npos;
-	const bool isWebp = contentType.find("image/webp") != std::string::npos;
-	if(!isPng && !isJpeg && !isWebp) {
-		sendJsonResponse(conn, 400, R"({"ok":false,"error":"Unsupported file type"})");
-		return 1;
-	}
-
 	// Read body (up to 10 MB)
 	static constexpr std::size_t kMaxMaskBytes = 10 * 1024 * 1024;
 	std::vector<char> buf;
@@ -795,9 +852,35 @@ int WebControlServer::onMaskUpload(struct mg_connection * conn) {
 		return 1;
 	}
 
-	// Save to disk
-	const std::string savePath = ofToDataPath("images/uploaded_mask.png", true);
-	const ofBuffer ofBuf(buf.data(), buf.size());
+	// Extract image bytes — handle both raw binary and multipart/form-data
+	std::vector<char> imageBytes;
+	std::string imageMimeType;
+	if(contentType.find("multipart/form-data") != std::string::npos) {
+		if(!parseMultipart(buf, contentType, imageBytes, imageMimeType)) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid multipart body"})");
+			return 1;
+		}
+	} else {
+		imageMimeType = contentType;
+		imageBytes = std::move(buf);
+	}
+
+	const bool isPng = imageMimeType.find("image/png") != std::string::npos;
+	const bool isJpeg = imageMimeType.find("image/jpeg") != std::string::npos;
+	const bool isWebp = imageMimeType.find("image/webp") != std::string::npos;
+	if(!isPng && !isJpeg && !isWebp) {
+		sendJsonResponse(conn, 400, R"({"ok":false,"error":"Unsupported file type"})");
+		return 1;
+	}
+	if(imageBytes.empty()) {
+		sendJsonResponse(conn, 400, R"({"ok":false,"error":"Empty image data"})");
+		return 1;
+	}
+
+	// Save to disk with format-appropriate extension so OF's image loader picks the right decoder
+	const std::string ext = isJpeg ? ".jpg" : isWebp ? ".webp" : ".png";
+	const std::string savePath = ofToDataPath("images/uploaded_mask" + ext, true);
+	const ofBuffer ofBuf(imageBytes.data(), imageBytes.size());
 	if(!ofBufferToFile(savePath, ofBuf)) {
 		sendJsonResponse(conn, 500, R"({"ok":false,"error":"Failed to save file"})");
 		return 1;
@@ -806,6 +889,7 @@ int WebControlServer::onMaskUpload(struct mg_connection * conn) {
 	++maskVersion_;
 	{
 		std::lock_guard<std::mutex> lock(maskReloadMutex_);
+		uploadedMaskPath_ = savePath;
 		pendingMaskReload_ = true;
 		pendingMaskPath_ = savePath;
 	}
@@ -831,12 +915,16 @@ int WebControlServer::onMaskImage(struct mg_connection * conn) {
 		return onOptionsRequest(conn);
 	}
 
-	// Try uploaded mask first, then default
-	const std::string uploadedPath = ofToDataPath("images/uploaded_mask.png", true);
+	// Try uploaded mask first (path tracked across format changes), then default
+	std::string uploadedPath;
+	{
+		std::lock_guard<std::mutex> lock(maskReloadMutex_);
+		uploadedPath = uploadedMaskPath_;
+	}
 	const std::string defaultPath = ofToDataPath("images/fireplace_mask.png", true);
 
 	std::string maskPath;
-	if(ofFile::doesFileExist(uploadedPath)) {
+	if(!uploadedPath.empty() && ofFile::doesFileExist(uploadedPath)) {
 		maskPath = uploadedPath;
 	} else if(ofFile::doesFileExist(defaultPath)) {
 		maskPath = defaultPath;
@@ -851,8 +939,12 @@ int WebControlServer::onMaskImage(struct mg_connection * conn) {
 		return 1;
 	}
 	const std::string lenStr = std::to_string(fileBuf.size());
+	const auto dot = maskPath.rfind('.');
+	const std::string mimeType = (dot != std::string::npos && maskPath.substr(dot) == ".jpg")
+	    ? "image/jpeg"
+	    : (dot != std::string::npos && maskPath.substr(dot) == ".webp") ? "image/webp" : "image/png";
 	mg_response_header_start(conn, 200);
-	mg_response_header_add(conn, "Content-Type", "image/png", -1);
+	mg_response_header_add(conn, "Content-Type", mimeType.c_str(), -1);
 	mg_response_header_add(conn, "Content-Length", lenStr.c_str(), -1);
 	mg_response_header_add(conn, "Cache-Control", "no-store", -1);
 	addCorsHeaders(conn);

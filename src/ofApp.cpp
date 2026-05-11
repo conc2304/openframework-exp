@@ -32,13 +32,13 @@ void ofApp::setup() {
 	presets.setControlPanel(&gui);
 	controlRouter.setup(gui);
 	webControl_.setup(&controlRouter, &projectionMapper, &presets, 8080);
+	webControl_.setOnSimulationReset([this]() { restartSimulation(); });
 	presets.setControlRouter(&controlRouter);
 	presets.setOnPresetSelected([this]() { restartSimulation(); });
 
 	tronMode.setup();
 	pacmanAutoMode.setup();
 	pacmanPlayerMode.setup();
-	reactionDiffusionMode.setup();
 	fireMode.setup();
 	antMode.setup();
 	inkMode.setup();
@@ -59,8 +59,6 @@ void ofApp::restartSimulation() {
 		pacmanAutoMode.reset();
 	} else if(experienceMode == ExperienceMode::PacmanPlayer) {
 		pacmanPlayerMode.reset();
-	} else if(experienceMode == ExperienceMode::ReactionDiffusion) {
-		reactionDiffusionMode.reset();
 	} else if(experienceMode == ExperienceMode::Fire) {
 		fireMode.reset();
 	} else if(experienceMode == ExperienceMode::Ant) {
@@ -87,8 +85,6 @@ void ofApp::resetActiveExperienceMode() {
 		pacmanAutoMode.reset();
 	} else if(experienceMode == ExperienceMode::PacmanPlayer) {
 		pacmanPlayerMode.reset();
-	} else if(experienceMode == ExperienceMode::ReactionDiffusion) {
-		reactionDiffusionMode.reset();
 	} else if(experienceMode == ExperienceMode::Fire) {
 		fireMode.reset();
 	} else if(experienceMode == ExperienceMode::Ant) {
@@ -156,7 +152,6 @@ void ofApp::reloadAssets() {
 	tronMode.setMaps(&imageMaps);
 	pacmanAutoMode.setMaps(&imageMaps);
 	pacmanPlayerMode.setMaps(&imageMaps);
-	reactionDiffusionMode.setMaps(&imageMaps);
 	fireMode.setMaps(&imageMaps);
 	antMode.setMaps(&imageMaps);
 	inkMode.setMaps(&imageMaps);
@@ -173,8 +168,14 @@ void ofApp::update() {
 	webControl_.update();
 	const ControlState & cs = controlRouter.state();
 
+	if(controlRouter.hasChanged(ControlKeys::kLayersMaskInvert)) {
+		imageMaps.setInvertMask(cs.layersMaskInvert);
+		cachedSpawnBandHeight_ = -1;
+		cachedMinSpawnChannelWidth_ = -1;
+	}
+
 	// UI can change the experience mode (mirrored into ControlState each frame).
-	const int em = std::clamp(cs.appExperienceMode, 0, 7);
+	const int em = std::clamp(cs.appExperienceMode, 0, 6);
 	const ExperienceMode guiMode = static_cast<ExperienceMode>(em);
 	if(guiMode != experienceMode) {
 		setExperienceMode(guiMode);
@@ -341,58 +342,6 @@ void ofApp::update() {
 		}
 	} else if(experienceMode == ExperienceMode::PacmanPlayer) {
 		pacmanPlayerMode.update(dt);
-	} else if(experienceMode == ExperienceMode::ReactionDiffusion) {
-		ReactionDiffusionMode::Params rp;
-		rp.feed = cs.rdFeed;
-		rp.kill = cs.rdKill;
-		rp.diffusionA = cs.rdDiffusionA;
-		rp.diffusionB = cs.rdDiffusionB;
-		rp.dtMul = cs.rdDt;
-		rp.visualScale = cs.rdScale;
-		rp.colorMix = cs.rdColorMix;
-		rp.resetStamp = cs.rdResetTrigger;
-		rp.constrainToGrout = cs.rdConstrainToGrout;
-		rp.maskStrength = cs.rdMaskStrength;
-		rp.stoneBleed = cs.rdStoneBleed;
-		rp.groutSeedBias = cs.rdGroutSeedBias;
-		rp.edgeDarkening = cs.rdEdgeDarkening;
-		rp.debugGroutOverlay = cs.rdDebugGroutOverlay;
-		rp.iterationsPerFrame = cs.rdIterationsPerFrame;
-		rp.seedCount = cs.rdSeedCount;
-		rp.seedRadiusMin = cs.rdSeedRadiusMin;
-		rp.seedRadiusMax = cs.rdSeedRadiusMax;
-		rp.seedStrength = cs.rdSeedStrength;
-		rp.autoSeedEnabled = cs.rdAutoSeedEnabled;
-		rp.autoSeedRate = cs.rdAutoSeedRate;
-		rp.autoSeedAmount = cs.rdAutoSeedAmount;
-		rp.autoSeedRadius = cs.rdAutoSeedRadius;
-		rp.autoSeedJitter = cs.rdAutoSeedJitter;
-		rp.movingEmittersEnabled = cs.rdMovingEmittersEnabled;
-		rp.emitterCount = cs.rdEmitterCount;
-		rp.emitterSpeed = cs.rdEmitterSpeed;
-		rp.emitterDepositAmount = cs.rdEmitterDepositAmount;
-		rp.emitterDepositRadius = cs.rdEmitterDepositRadius;
-		rp.advectionEnabled = cs.rdAdvectionEnabled;
-		rp.advectionX = cs.rdAdvectionX;
-		rp.advectionY = cs.rdAdvectionY;
-		rp.advectionStrength = cs.rdAdvectionStrength;
-		rp.renderContrast = cs.rdRenderContrast;
-		rp.renderBrightness = cs.rdRenderBrightness;
-		rp.renderThreshold = cs.rdRenderThreshold;
-		rp.renderGamma = cs.rdRenderGamma;
-		rp.renderThresholdLow = cs.rdRenderThresholdLow;
-		rp.renderThresholdHigh = cs.rdRenderThresholdHigh;
-		rp.palette = cs.rdPalette;
-		rp.pulseAmount = cs.rdPulseAmount;
-		rp.pulseSpeed = cs.rdPulseSpeed;
-		rp.renderMode = cs.rdRenderMode;
-		rp.debugSeedStamp = cs.rdDebugSeedStamp;
-		rp.resolutionScale = cs.rdResolutionScale;
-		rp.quality = cs.rdQuality;
-		rp.maxUpdateMs = cs.rdMaxUpdateMs;
-		rp.debugMetricsInterval = cs.rdDebugMetricsInterval;
-		reactionDiffusionMode.setParams(rp);
-		reactionDiffusionMode.update(dt);
 	} else if(experienceMode == ExperienceMode::Fire) {
 		FireMode::Params fp;
 		fp.spawnRate = cs.fireSpawnRate;
@@ -518,7 +467,7 @@ void ofApp::draw() {
 void ofApp::drawScene() {
 	const ControlState & rc = controlRouter.state();
 	const ofRectangle viewport {0, 0, static_cast<float>(ofGetWidth()), static_cast<float>(ofGetHeight())};
-	const auto fit = static_cast<AppTypes::ImageFitMode>(rc.appImageFit);
+	const auto fit = rc.appImageFit ? AppTypes::ImageFitMode::FullScreen : AppTypes::ImageFitMode::Centered;
 	const ofRectangle imgRect = imageMaps.fittedImageRect(viewport, fit);
 
 	// Non-water experiences render their own scene; water uses the existing renderer.
@@ -546,8 +495,6 @@ void ofApp::drawScene() {
 					pacmanAutoMode.drawWithGain(fittedRect, 0.32f * gb);
 				} else if(experienceMode == ExperienceMode::PacmanPlayer) {
 					pacmanPlayerMode.drawWithGain(fittedRect, 0.32f * gb);
-				} else if(experienceMode == ExperienceMode::ReactionDiffusion) {
-					reactionDiffusionMode.drawWithGain(fittedRect, 0.36f * gb);
 				} else if(experienceMode == ExperienceMode::Fire) {
 					fireMode.drawWithGain(fittedRect, 0.38f * gb);
 				} else if(experienceMode == ExperienceMode::Ant) {
@@ -566,11 +513,6 @@ void ofApp::drawScene() {
 			pacmanAutoMode.drawWithGain(fittedRect, gb);
 		} else if(experienceMode == ExperienceMode::PacmanPlayer) {
 			pacmanPlayerMode.drawWithGain(fittedRect, gb);
-		} else if(experienceMode == ExperienceMode::ReactionDiffusion) {
-			reactionDiffusionMode.drawWithGain(fittedRect, gb);
-			if(rc.rdDebugGroutOverlay) {
-				reactionDiffusionMode.drawGroutMaskOverlay(fittedRect);
-			}
 		} else if(experienceMode == ExperienceMode::Fire) {
 			fireMode.drawWithGain(fittedRect, gb);
 		} else if(experienceMode == ExperienceMode::Ant) {
@@ -609,8 +551,6 @@ void ofApp::drawScene() {
 			pacmanAutoMode.drawDebug(12.f, ofGetHeight() - 24.f);
 		} else if(experienceMode == ExperienceMode::PacmanPlayer) {
 			pacmanPlayerMode.drawDebug(12.f, ofGetHeight() - 24.f);
-		} else if(experienceMode == ExperienceMode::ReactionDiffusion) {
-			reactionDiffusionMode.drawDebug(12.f, ofGetHeight() - 24.f);
 		} else if(experienceMode == ExperienceMode::Fire) {
 			fireMode.drawDebug(12.f, ofGetHeight() - 24.f);
 		} else if(experienceMode == ExperienceMode::Ant) {
@@ -690,7 +630,7 @@ void ofApp::drawScene() {
 void ofApp::drawDebugOverlay() {
 	const ControlState & rc = controlRouter.state();
 	const ofRectangle viewport {0, 0, static_cast<float>(ofGetWidth()), static_cast<float>(ofGetHeight())};
-	const auto fit = static_cast<AppTypes::ImageFitMode>(rc.appImageFit);
+	const auto fit = rc.appImageFit ? AppTypes::ImageFitMode::FullScreen : AppTypes::ImageFitMode::Centered;
 	const ofRectangle imgRect = imageMaps.fittedImageRect(viewport, fit);
 	const glm::vec2 simCenter {AppConfig::SIM_WIDTH * 0.5f, AppConfig::SIM_HEIGHT * 0.5f};
 	const glm::vec2 screenCenter = SimScreenCoords::simToScreen(imgRect, simCenter);
@@ -709,7 +649,7 @@ void ofApp::drawDebugOverlay() {
 	ss << "Window: " << ofGetWidth() << " x " << ofGetHeight() << "\n";
 	ss << "Sim: " << AppConfig::SIM_WIDTH << " x " << AppConfig::SIM_HEIGHT << " (fixed grid)\n";
 	ss << "Mode: " << modeLabel(appMode) << " (1/2/3)\n";
-	ss << "Image fit: " << (rc.appImageFit == 0 ? "centered" : "fullscreen") << "\n";
+	ss << "Image fit: " << (rc.appImageFit ? "fullscreen" : "centered") << "\n";
 	ss << "Mask: " << (imageMaps.isLoaded() ? "loaded" : "missing")
 	   << " | map debug: " << AppTypes::mapDebugViewLabel(mapDebugView) << " (m)\n";
 	ss << "Experience: " << experienceModeLabel(experienceMode);
@@ -717,8 +657,6 @@ void ofApp::drawDebugOverlay() {
 		ss << " | mode status: placeholder";
 	} else if(experienceMode == ExperienceMode::PacmanAuto) {
 		ss << " | sim-run: " << (appMode == AppTypes::AppMode::Simulation ? "yes" : "paused (use key 2)");
-	} else if(experienceMode == ExperienceMode::ReactionDiffusion) {
-		ss << " | rd feed " << ofToString(rc.rdFeed, 4) << " kill " << ofToString(rc.rdKill, 4);
 	} else if(experienceMode == ExperienceMode::Fire) {
 		ss << " | fire spawn " << ofToString(rc.fireSpawnRate, 0);
 	} else if(experienceMode == ExperienceMode::Ant) {
@@ -750,7 +688,7 @@ void ofApp::drawDebugOverlay() {
 	ss << "Water field: max " << ofToString(water.currentMax(), 3) << " | peak " << ofToString(water.peakValue(), 3) << "\n";
 	ss << "Spawn channels: " << imageMaps.getSpawnChannels().size() << "\n";
 	ss << "Sim center -> screen (" << ofToString(screenCenter.x, 0) << ", " << ofToString(screenCenter.y, 0) << ")\n";
-	ss << "Keys: 0 cycle exp | 4–9, a, i exp | g gui | d debug | f fullscreen | m map views | r restart sim | shift+r reload disk\n";
+	ss << "Keys: 0 cycle exp | 4–8, a, i exp | g gui | d debug | f fullscreen | m map views | r restart sim | shift+r reload disk\n";
 	ss << "Projection: c cal | s save | l load | R or ' reset quad | arrows nudge (cal)";
 
 	ofPushStyle();
@@ -790,8 +728,6 @@ void ofApp::keyPressed(int key) {
 	} else if(k == '7') {
 		setExperienceMode(ExperienceMode::PacmanPlayer);
 	} else if(k == '8') {
-		setExperienceMode(ExperienceMode::ReactionDiffusion);
-	} else if(k == '9') {
 		setExperienceMode(ExperienceMode::Fire);
 	} else if(k == 'a') {
 		setExperienceMode(ExperienceMode::Ant);

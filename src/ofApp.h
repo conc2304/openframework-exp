@@ -12,7 +12,6 @@
 #include "Modes/FireMode.h"
 #include "Modes/InkMode.h"
 #include "Modes/PacmanMode.h"
-#include "Modes/ReactionDiffusionMode.h"
 #include "Modes/TronMode.h"
 #include "Render/GlowCompositor.h"
 #include "Render/WaterRenderer.h"
@@ -71,7 +70,6 @@ private:
 	TronMode tronMode;
 	PacmanMode pacmanAutoMode {ExperienceMode::PacmanAuto};
 	PacmanMode pacmanPlayerMode {ExperienceMode::PacmanPlayer};
-	ReactionDiffusionMode reactionDiffusionMode;
 	FireMode fireMode;
 	AntMode antMode;
 	InkMode inkMode;

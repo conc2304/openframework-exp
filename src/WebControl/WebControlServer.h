@@ -4,6 +4,7 @@
 #include "ofMain.h"
 #include <atomic>
 #include <deque>
+#include <functional>
 #include <mutex>
 #include <set>
 #include <string>
@@ -27,6 +28,8 @@ public:
 	void emitParamChangedForChangedRouterKeys(const ControlRouter & router);
 
 	int port() const { return port_; }
+
+	void setOnSimulationReset(std::function<void()> cb) { onSimulationReset_ = std::move(cb); }
 
 	/// Returns localhost WebSocket URL.
 	std::string getLocalhostWsUrl() const;
@@ -79,6 +82,9 @@ private:
 	void handleLoadPreset(struct mg_connection * conn, const ofJson & root, const std::string & requestId);
 	void broadcastPresetLoaded(const std::string & presetId);
 
+	// Simulation reset
+	void handleResetSimulation(struct mg_connection * conn, const std::string & requestId);
+
 	ofJson buildFullStateMessage() const;
 	ofJson buildProjectionJson() const;
 	ofJson buildPresetsJson() const;
@@ -95,6 +101,7 @@ private:
 	bool civetLibNeedsShutdown_ = false;
 
 	std::atomic<int> maskVersion_ {0};
+	std::function<void()> onSimulationReset_;
 
 	std::mutex clientsMutex_;
 	std::set<struct mg_connection *> wsClients_;
@@ -113,4 +120,5 @@ private:
 	std::mutex maskReloadMutex_;
 	bool pendingMaskReload_ = false;
 	std::string pendingMaskPath_;
+	std::string uploadedMaskPath_;  // full path of last successful upload (any extension)
 };

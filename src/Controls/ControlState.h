@@ -3,12 +3,13 @@
 /// Snapshot of routed controls (defaults match ControlPanel). Simulation and modes should prefer this over raw GUI reads.
 struct ControlState {
 	// App / UI / layers
-	int appImageFit = 0;
+	bool appImageFit = false;
 	int appExperienceMode = 0;
 	bool uiShowGui = true;
 	bool uiShowDebug = true;
 	bool layersShowMask = true;
 	float layersMaskOpacity = 1.f;
+	bool layersMaskInvert = false;
 	bool layersShowParticles = true;
 	bool layersShowWetness = true;
 	bool layersShowWaterField = true;
@@ -113,57 +114,6 @@ struct ControlState {
 	float pacmanMinProgressDistance = 0.5f;
 	int pacmanRecoverySearchRadius = 12;
 	float pacmanOffscreenMargin = 4.f;
-
-	// Reaction diffusion (Gray–Scott); defaults favor active worms-like dynamics + visible evolution.
-	float rdFeed = 0.078f;
-	float rdKill = 0.061f;
-	float rdDiffusionA = 1.f;
-	float rdDiffusionB = 0.5f;
-	float rdDt = 1.f;
-	float rdScale = 1.f;
-	float rdColorMix = 0.f;
-	int rdResetTrigger = 0;
-	bool rdConstrainToGrout = true;
-	float rdMaskStrength = 0.85f;
-	float rdStoneBleed = 0.12f;
-	float rdGroutSeedBias = 1.f;
-	float rdEdgeDarkening = 0.3f;
-	bool rdDebugGroutOverlay = false;
-	int rdIterationsPerFrame = 6;
-	int rdSeedCount = 22;
-	int rdSeedRadiusMin = 3;
-	int rdSeedRadiusMax = 8;
-	float rdSeedStrength = 1.f;
-	bool rdAutoSeedEnabled = true;
-	float rdAutoSeedRate = 1.2f;
-	float rdAutoSeedAmount = 0.65f;
-	int rdAutoSeedRadius = 4;
-	float rdAutoSeedJitter = 1.f;
-	bool rdMovingEmittersEnabled = false;
-	int rdEmitterCount = 4;
-	float rdEmitterSpeed = 14.f;
-	float rdEmitterDepositAmount = 0.22f;
-	float rdEmitterDepositRadius = 2.5f;
-	bool rdAdvectionEnabled = false;
-	float rdAdvectionX = 0.35f;
-	float rdAdvectionY = 0.12f;
-	float rdAdvectionStrength = 0.06f;
-	float rdRenderContrast = 1.45f;
-	float rdRenderBrightness = 1.15f;
-	float rdRenderThreshold = 0.5f;
-	float rdRenderGamma = 0.88f;
-	float rdRenderThresholdLow = 0.02f;
-	float rdRenderThresholdHigh = 0.55f;
-	int rdPalette = 0;
-	float rdPulseAmount = 0.06f;
-	float rdPulseSpeed = 1.4f;
-	int rdRenderMode = 0;
-	int rdDebugSeedStamp = 0;
-	float rdResolutionScale = 0.25f;
-	/// 0 = Low, 1 = Medium, 2 = High (advisory; concrete sliders drive cost).
-	int rdQuality = 0;
-	float rdMaxUpdateMs = 10.f;
-	float rdDebugMetricsInterval = 0.25f;
 
 	// Fire (embers)
 	float fireSpawnRate = 140.f;
