@@ -111,6 +111,14 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router) {
 
 	addFloat("global.brightness", ControlKeys::kRenderGlobalBrightness,
 	         "Brightness", 0.45f, 1.75f, 0.01f, "Global");
+	out.back().uiManifest = {
+	    {"id", "global.brightness"}, {"path", "global.brightness"}, {"scope", "global"},
+	    {"label", "Brightness"}, {"category", "appearance"}, {"categoryLabel", "Appearance"},
+	    {"categoryOrder", 10}, {"order", 20}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.45f}, {"max", 1.75f}, {"step", 0.01f}, {"defaultValue", 1.0f},
+	    {"placement", "globalDrawer"},
+	    {"summary", {{"include", true}, {"order", 20}, {"format", "labelValue"}}}
+	};
 
 	{
 		WebParamBinding b;
@@ -128,32 +136,121 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router) {
 			if(!webExperienceModeFromString(v.get<std::string>(), idx)) return;
 			router.setInt(rk, idx, ControlSource::WebSocket);
 		};
+		b.uiManifest = {
+		    {"id", "experienceMode"}, {"path", "experienceMode"}, {"scope", "global"},
+		    {"label", "Experience Mode"}, {"category", "appearance"}, {"categoryLabel", "Appearance"},
+		    {"categoryOrder", 10}, {"order", 10}, {"control", "select"}, {"layout", "full"},
+		    {"options", ofJson::array({
+		        {{"label", "Water"}, {"value", "water"}},
+		        {{"label", "Fire"}, {"value", "fire"}},
+		        {{"label", "Tron"}, {"value", "tron"}},
+		        {{"label", "Pacman"}, {"value", "pacman"}},
+		        {{"label", "Ant"}, {"value", "ant"}},
+		        {{"label", "Ink"}, {"value", "ink"}}
+		    })},
+		    {"defaultValue", "water"}, {"placement", "globalDrawer"},
+		    {"summary", {{"include", true}, {"order", 10}, {"format", "value"}}}
+		};
 		out.push_back(std::move(b));
 	}
 
 	addBool("app.imageFit", ControlKeys::kAppImageFit, "Image Fit", "Global");
+	out.back().uiManifest = {
+	    {"id", "app.imageFit"}, {"path", "app.imageFit"}, {"scope", "global"},
+	    {"label", "Image Fit"}, {"category", "appearance"}, {"categoryLabel", "Appearance"},
+	    {"categoryOrder", 10}, {"order", 30}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", false}, {"placement", "globalDrawer"}
+	};
 
 	// ── Interface ─────────────────────────────────────────────────────────────
 
 	addBool("ui.showGui", ControlKeys::kUiShowGui, "Show GUI", "Interface");
+	out.back().uiManifest = {
+	    {"id", "ui.showGui"}, {"path", "ui.showGui"}, {"scope", "global"},
+	    {"label", "Show GUI"}, {"category", "advanced"}, {"categoryLabel", "Advanced"},
+	    {"categoryOrder", 90}, {"order", 10}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", true}, {"placement", "globalDrawer"}, {"advanced", true}
+	};
 	addBool("ui.showDebug", ControlKeys::kUiShowDebug, "Show Debug Panel", "Interface");
+	out.back().uiManifest = {
+	    {"id", "ui.showDebug"}, {"path", "ui.showDebug"}, {"scope", "global"},
+	    {"label", "Show Debug Panel"}, {"category", "advanced"}, {"categoryLabel", "Advanced"},
+	    {"categoryOrder", 90}, {"order", 20}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", false}, {"placement", "globalDrawer"}, {"advanced", true}
+	};
 
 	// ── Layers ────────────────────────────────────────────────────────────────
 
 	addBool("layers.showMask", ControlKeys::kLayersShowMask, "Show Mask", "Layers");
+	out.back().uiManifest = {
+	    {"id", "layers.showMask"}, {"path", "layers.showMask"}, {"scope", "global"},
+	    {"label", "Show Mask"}, {"category", "viewOverlays"}, {"categoryLabel", "View Overlays"},
+	    {"categoryOrder", 20}, {"order", 10}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", true}, {"placement", "globalDrawer"},
+	    {"summary", {{"include", true}, {"order", 30}, {"format", "onOff"}}}
+	};
 	addFloat("layers.maskOpacity", ControlKeys::kLayersMaskOpacity, "Mask Opacity", 0.f, 1.f, 0.01f, "Layers");
+	out.back().uiManifest = {
+	    {"id", "layers.maskOpacity"}, {"path", "layers.maskOpacity"}, {"scope", "global"},
+	    {"label", "Mask Opacity"}, {"category", "viewOverlays"}, {"categoryLabel", "View Overlays"},
+	    {"categoryOrder", 20}, {"order", 50}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 1.0f}, {"step", 0.01f}, {"defaultValue", 1.0f},
+	    {"placement", "globalDrawer"},
+	    {"dependsOn", ofJson::array({{{"path", "layers.showMask"}, {"equals", true}, {"effect", "disable"}}})}
+	};
 	addBool("layers.invertMask", ControlKeys::kLayersMaskInvert, "Invert Mask", "Layers");
+	out.back().uiManifest = {
+	    {"id", "layers.invertMask"}, {"path", "layers.invertMask"}, {"scope", "global"},
+	    {"label", "Invert Mask"}, {"category", "viewOverlays"}, {"categoryLabel", "View Overlays"},
+	    {"categoryOrder", 20}, {"order", 20}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", false}, {"placement", "globalDrawer"},
+	    {"dependsOn", ofJson::array({{{"path", "layers.showMask"}, {"equals", true}, {"effect", "disable"}}})}
+	};
 	addBool("layers.showParticles", ControlKeys::kLayersShowParticles, "Show Particles", "Layers");
+	out.back().uiManifest = {
+	    {"id", "layers.showParticles"}, {"path", "layers.showParticles"}, {"scope", "global"},
+	    {"label", "Show Particles"}, {"category", "viewOverlays"}, {"categoryLabel", "View Overlays"},
+	    {"categoryOrder", 20}, {"order", 30}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", true}, {"placement", "globalDrawer"}
+	};
 	addBool("layers.showWetness", ControlKeys::kLayersShowWetness, "Show Wetness", "Layers", {"water"});
 	addBool("layers.showWaterField", ControlKeys::kLayersShowWaterField, "Show Water Field", "Layers", {"water"});
 	addBool("layers.showCalibration", ControlKeys::kLayersShowCalibration, "Show Calibration", "Layers");
+	out.back().uiManifest = {
+	    {"id", "layers.showCalibration"}, {"path", "layers.showCalibration"}, {"scope", "global"},
+	    {"label", "Show Calibration"}, {"category", "viewOverlays"}, {"categoryLabel", "View Overlays"},
+	    {"categoryOrder", 20}, {"order", 40}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", true}, {"placement", "globalDrawer"}
+	};
 	addBool("layers.showSpawnSources", ControlKeys::kLayersShowSpawnSources, "Show Spawn Sources", "Layers", {"water", "fire"});
 
 	// ── Render / Polish ───────────────────────────────────────────────────────
 
 	addFloat("render.globalGlowIntensity", ControlKeys::kRenderGlobalGlowIntensity, "Glow Intensity", 0.f, 1.35f, 0.01f, "Render");
+	out.back().uiManifest = {
+	    {"id", "render.globalGlowIntensity"}, {"path", "render.globalGlowIntensity"}, {"scope", "global"},
+	    {"label", "Glow Intensity"}, {"category", "rendering"}, {"categoryLabel", "Rendering"},
+	    {"categoryOrder", 30}, {"order", 30}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 1.35f}, {"step", 0.01f}, {"defaultValue", 0.5f},
+	    {"placement", "globalDrawer"},
+	    {"dependsOn", ofJson::array({{{"path", "render.glowEnabled"}, {"equals", true}, {"effect", "disable"}}})}
+	};
 	addBool("render.glowEnabled", ControlKeys::kRenderGlowEnabled, "Glow Enabled", "Render");
+	out.back().uiManifest = {
+	    {"id", "render.glowEnabled"}, {"path", "render.glowEnabled"}, {"scope", "global"},
+	    {"label", "Glow Enabled"}, {"category", "rendering"}, {"categoryLabel", "Rendering"},
+	    {"categoryOrder", 30}, {"order", 10}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", true}, {"placement", "globalDrawer"},
+	    {"summary", {{"include", true}, {"order", 40}, {"format", "onOff"}}}
+	};
 	addBool("render.glowHiRes", ControlKeys::kRenderGlowHiRes, "Glow Hi-Res", "Render");
+	out.back().uiManifest = {
+	    {"id", "render.glowHiRes"}, {"path", "render.glowHiRes"}, {"scope", "global"},
+	    {"label", "Glow Hi-Res"}, {"category", "rendering"}, {"categoryLabel", "Rendering"},
+	    {"categoryOrder", 30}, {"order", 20}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", true}, {"placement", "globalDrawer"},
+	    {"dependsOn", ofJson::array({{{"path", "render.glowEnabled"}, {"equals", true}, {"effect", "disable"}}})}
+	};
 	addFloat("render.waterCyanMix", ControlKeys::kRenderWaterCyanMix, "Water Cyan Mix", 0.f, 1.f, 0.01f, "Render", {"water"});
 	addFloat("render.pacmanEaterWarmth", ControlKeys::kRenderPacmanEaterWarmth, "Pacman Eater Warmth", 0.f, 1.f, 0.01f, "Render", {"pacman"});
 
@@ -321,6 +418,18 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router) {
 	return out;
 }
 
+static constexpr int kUiSchemaVersion = 1;
+
+ofJson buildSettingsManifestArray(const std::vector<WebParamBinding> & bindings) {
+	ofJson arr = ofJson::array();
+	for(const auto & b : bindings) {
+		if(b.uiManifest.is_object() && !b.uiManifest.empty()) {
+			arr.push_back(b.uiManifest);
+		}
+	}
+	return arr;
+}
+
 ofJson buildParamSchemaMessage(const std::vector<WebParamBinding> & bindings) {
 	ofJson params = ofJson::array();
 	for(const auto & b : bindings) {
@@ -328,7 +437,12 @@ ofJson buildParamSchemaMessage(const std::vector<WebParamBinding> & bindings) {
 		entry["value"] = b.read();
 		params.push_back(entry);
 	}
-	return {{"type", "paramSchema"}, {"params", params}};
+	return {
+	    {"type", "paramSchema"},
+	    {"params", params},
+	    {"uiSchemaVersion", kUiSchemaVersion},
+	    {"settingsManifest", buildSettingsManifestArray(bindings)}
+	};
 }
 
 ofJson buildStateMessage(const std::vector<WebParamBinding> & bindings) {

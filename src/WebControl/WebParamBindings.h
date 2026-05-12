@@ -14,6 +14,7 @@ struct WebParamBinding {
 	std::string routerKey;
 	WebParamType type;
 	ofJson schema;
+	ofJson uiManifest; // optional UI drawer metadata; empty = not included in settingsManifest
 
 	std::function<void(const ofJson &)> apply;
 	std::function<ofJson()> read;
@@ -26,5 +27,6 @@ bool webExperienceModeIsValidName(const std::string & name);
 
 std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router);
 
+ofJson buildSettingsManifestArray(const std::vector<WebParamBinding> & bindings);
 ofJson buildParamSchemaMessage(const std::vector<WebParamBinding> & bindings);
 ofJson buildStateMessage(const std::vector<WebParamBinding> & bindings);

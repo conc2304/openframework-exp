@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <unordered_map>
 #if defined(__APPLE__) || defined(__linux__)
 #include <arpa/inet.h>
@@ -478,6 +479,14 @@ void WebControlServer::handleClientMessage(struct mg_connection * conn, const of
 		handleResetSimulation(conn, requestId);
 		return;
 	}
+	if(t == "getSettingsManifest") {
+		handleGetSettingsManifest(conn, requestId);
+		return;
+	}
+	if(t == "patchSettings") {
+		handlePatchSettings(conn, root, requestId);
+		return;
+	}
 
 	if(t != "setParam") {
 		sendError(conn, "Unknown message type", {}, requestId);
@@ -739,6 +748,119 @@ void WebControlServer::handleResetSimulation(struct mg_connection * conn, const 
 		onSimulationReset_();
 	}
 	broadcastJson({{"type", "simulationReset"}});
+	sendAck(conn, requestId, true);
+}
+
+// ── Settings manifest ─────────────────────────────────────────────────────────
+
+void WebControlServer::handleGetSettingsManifest(struct mg_connection * conn, const std::string & requestId) {
+	ofJson msg = {
+	    {"type", "settingsManifest"},
+	    {"uiSchemaVersion", 1},
+	    {"settingsManifest", buildSettingsManifestArray(bindings_)}
+	};
+	sendJson(conn, msg);
+	sendAck(conn, requestId, true);
+}
+
+void WebControlServer::handlePatchSettings(struct mg_connection * conn, const ofJson & root, const std::string & requestId) {
+	if(!root.contains("updates") || !root["updates"].is_array()) {
+		sendJson(conn, {{"ok", false}, {"errors", ofJson::array({{{"code", "INVALID_REQUEST"}, {"message", "Missing updates array"}}})}});
+		sendAck(conn, requestId, false, "Missing updates array");
+		return;
+	}
+
+	struct PendingUpdate {
+		const WebParamBinding * binding;
+		ofJson canonical;
+	};
+
+	ofJson errors = ofJson::array();
+	std::vector<PendingUpdate> pending;
+
+	for(const auto & upd : root["updates"]) {
+		if(!upd.is_object() || !upd.contains("path") || !upd["path"].is_string() || !upd.contains("value")) {
+			errors.push_back({{"code", "INVALID_UPDATE"}, {"message", "Each update must have path (string) and value"}});
+			continue;
+		}
+		const std::string path = upd["path"].get<std::string>();
+		const ofJson & v = upd["value"];
+		const WebParamBinding * b = findBinding(path);
+		if(!b) {
+			errors.push_back({{"path", path}, {"code", "UNKNOWN_PARAM"}, {"message", "Unknown parameter: " + path}});
+			continue;
+		}
+		if(b->uiManifest.is_object() && b->uiManifest.value("readOnly", false)) {
+			errors.push_back({{"path", path}, {"code", "READ_ONLY"}, {"message", path + " is read-only"}});
+			continue;
+		}
+		if(b->type == WebParamType::Float) {
+			if(!v.is_number()) {
+				errors.push_back({{"path", path}, {"code", "TYPE_MISMATCH"}, {"message", "Expected number for " + path}});
+				continue;
+			}
+			const float raw = v.get<float>();
+			float lo = std::numeric_limits<float>::lowest();
+			float hi = std::numeric_limits<float>::max();
+			if(b->schema.contains("min") && b->schema["min"].is_number()) lo = b->schema["min"].get<float>();
+			if(b->schema.contains("max") && b->schema["max"].is_number()) hi = b->schema["max"].get<float>();
+			if(raw < lo || raw > hi) {
+				const std::string label = b->schema.value("label", path);
+				errors.push_back({{"path", path}, {"code", "OUT_OF_RANGE"},
+				                  {"message", label + " must be between " + std::to_string(lo) + " and " + std::to_string(hi)},
+				                  {"min", lo}, {"max", hi}});
+				continue;
+			}
+			pending.push_back({b, ofJson(raw)});
+		} else if(b->type == WebParamType::Int) {
+			if(!v.is_number()) {
+				errors.push_back({{"path", path}, {"code", "TYPE_MISMATCH"}, {"message", "Expected number for " + path}});
+				continue;
+			}
+			const int raw = v.is_number_integer() ? v.get<int>() : static_cast<int>(v.get<float>());
+			int lo = std::numeric_limits<int>::min();
+			int hi = std::numeric_limits<int>::max();
+			if(b->schema.contains("min") && b->schema["min"].is_number()) lo = b->schema["min"].get<int>();
+			if(b->schema.contains("max") && b->schema["max"].is_number()) hi = b->schema["max"].get<int>();
+			if(raw < lo || raw > hi) {
+				const std::string label = b->schema.value("label", path);
+				errors.push_back({{"path", path}, {"code", "OUT_OF_RANGE"},
+				                  {"message", label + " must be between " + std::to_string(lo) + " and " + std::to_string(hi)},
+				                  {"min", lo}, {"max", hi}});
+				continue;
+			}
+			pending.push_back({b, ofJson(raw)});
+		} else if(b->type == WebParamType::EnumString) {
+			if(!v.is_string()) {
+				errors.push_back({{"path", path}, {"code", "TYPE_MISMATCH"}, {"message", "Expected string for " + path}});
+				continue;
+			}
+			if(!webExperienceModeIsValidName(v.get<std::string>())) {
+				errors.push_back({{"path", path}, {"code", "INVALID_OPTION"}, {"message", "Invalid value for " + path}});
+				continue;
+			}
+			pending.push_back({b, v});
+		} else if(b->type == WebParamType::Bool) {
+			if(!v.is_boolean()) {
+				errors.push_back({{"path", path}, {"code", "TYPE_MISMATCH"}, {"message", "Expected boolean for " + path}});
+				continue;
+			}
+			pending.push_back({b, v});
+		}
+	}
+
+	if(!errors.empty()) {
+		sendJson(conn, {{"ok", false}, {"errors", errors}});
+		sendAck(conn, requestId, false, "Validation failed");
+		return;
+	}
+
+	ofJson updatedValues = ofJson::object();
+	for(const auto & pu : pending) {
+		pu.binding->apply(pu.canonical);
+		updatedValues[pu.binding->publicId] = pu.binding->read();
+	}
+	sendJson(conn, {{"ok", true}, {"values", updatedValues}});
 	sendAck(conn, requestId, true);
 }
 

@@ -85,6 +85,10 @@ private:
 	// Simulation reset
 	void handleResetSimulation(struct mg_connection * conn, const std::string & requestId);
 
+	// Settings manifest and batched patch
+	void handleGetSettingsManifest(struct mg_connection * conn, const std::string & requestId);
+	void handlePatchSettings(struct mg_connection * conn, const ofJson & root, const std::string & requestId);
+
 	ofJson buildFullStateMessage() const;
 	ofJson buildProjectionJson() const;
 	ofJson buildPresetsJson() const;

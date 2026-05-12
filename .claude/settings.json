@@ -1,26 +1,16 @@
 {
   "permissions": {
-    "allow": [
-      "Bash(grep *)",
-      "Bash(ls *)",
-      "Bash(ls)",
-      "Bash(find *)",
-      "Bash(cat *)",
-      "Bash(head *)",
-      "Bash(tail *)",
-      "Bash(wc *)",
-      "Bash(file *)",
-      "Bash(which *)",
-      "Bash(whereis *)",
-      "Bash(stat *)",
-      "Bash(du *)",
-      "Bash(df *)",
-      "Bash(pwd)",
-      "Bash(echo *)",
-      "Bash(sort *)",
-      "Bash(uniq *)",
-      "Bash(diff *)",
-      "Bash(tree *)"
+    "defaultMode": "dontAsk",
+    "ask": [
+      "Bash(npm install*)"
+    ],
+    "deny": [
+      "Bash(rm *)",
+      "Bash(rmdir *)",
+      "Bash(git push *)",
+      "Bash(git reset *)",
+      "Bash(git checkout *)",
+      "Bash(yarn install*)"
     ]
   }
 }
