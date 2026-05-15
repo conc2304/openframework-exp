@@ -63,7 +63,7 @@ private:
 	ControlRouter controlRouter;
 	WebControlServer webControl_;
 
-	AppTypes::AppMode appMode = AppTypes::AppMode::Debug;
+	AppTypes::AppMode appMode = AppTypes::AppMode::Simulation;
 	AppTypes::MapDebugView mapDebugView = AppTypes::MapDebugView::None;
 	ExperienceMode experienceMode = ExperienceMode::Water;
 

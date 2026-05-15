@@ -64,17 +64,28 @@ bool drawableImage(const ofImage_<PixelType> & img) {
 } // namespace
 
 void ImageMapProcessor::reload() {
-	loaded = tryLoad(AppConfig::maskImagePath());
+	if(!activeMaskAbsPath_.empty()) {
+		loaded = tryLoadAbs(activeMaskAbsPath_);
+	} else {
+		loaded = tryLoad(AppConfig::maskImagePath());
+	}
+}
+
+void ImageMapProcessor::setActiveMask(const std::string & absPath) {
+	activeMaskAbsPath_ = absPath;
 }
 
 bool ImageMapProcessor::tryLoad(const std::string & dataRelativePath) {
-	const std::string absPath = ofToDataPath(dataRelativePath, true);
+	return tryLoadAbs(ofToDataPath(dataRelativePath, true));
+}
+
+bool ImageMapProcessor::tryLoadAbs(const std::string & absPath) {
 	if(!ofFile::doesFileExist(absPath)) {
 		mask.clear();
 		if(!sAnnouncedMaskUnavailable) {
 			ofLogWarning("ImageMapProcessor")
-				<< "fireplace_mask.png is missing (expected at bin/data/" << dataRelativePath << "). "
-				<< "App continues without a mask; add the file and press r to reload. "
+				<< "Mask missing at \"" << absPath << "\". "
+				<< "App continues without a mask; upload a new mask or press r to reload. "
 				<< "(This warning is shown once until a mask loads successfully.)";
 			sAnnouncedMaskUnavailable = true;
 		}
@@ -85,7 +96,7 @@ bool ImageMapProcessor::tryLoad(const std::string & dataRelativePath) {
 	if(!mask.load(absPath)) {
 		if(!sAnnouncedMaskUnavailable) {
 			ofLogWarning("ImageMapProcessor")
-				<< "Could not load fireplace_mask.png from \"" << absPath << "\". "
+				<< "Could not load mask from \"" << absPath << "\". "
 				<< "(This warning is shown once until a mask loads successfully.)";
 			sAnnouncedMaskUnavailable = true;
 		}

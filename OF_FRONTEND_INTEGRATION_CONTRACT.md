@@ -149,6 +149,52 @@ Sent automatically to every newly connected client, and in response to `getParam
       "id": "global.brightness",
       "label": "Brightness",
       "type": "float",
+      "min": 0.45,
+      "max": 1.75,
+      "step": 0.01,
+      "value": 1.0,
+      "group": "Global"
+    },
+    {
+      "id": "experienceMode",
+      "label": "Experience Mode",
+      "type": "enum",
+      "options": ["water", "fire", "tron", "pacman", "ant", "ink"],
+      "value": "water",
+      "group": "Global"
+    },
+    {
+      "id": "app.imageFit",
+      "label": "Image Fit",
+      "type": "bool",
+      "value": false,
+      "group": "Global"
+    },
+    {
+      "id": "ui.showGui",
+      "label": "Show GUI",
+      "type": "bool",
+      "value": false,
+      "group": "Global"
+    },
+    {
+      "id": "ui.showDebug",
+      "label": "Show Debug Panel",
+      "type": "bool",
+      "value": false,
+      "group": "Global"
+    },
+    {
+      "id": "layers.showMask",
+      "label": "Show Mask",
+      "type": "bool",
+      "value": true,
+      "group": "Global"
+    },
+    {
+      "id": "layers.maskOpacity",
+      "label": "Mask Opacity",
+      "type": "float",
       "min": 0.0,
       "max": 1.0,
       "step": 0.01,
@@ -156,36 +202,49 @@ Sent automatically to every newly connected client, and in response to `getParam
       "group": "Global"
     },
     {
-      "id": "water.particleSize",
-      "label": "Water Particle Size",
-      "type": "float",
-      "min": 1.0,
-      "max": 20.0,
-      "step": 0.1,
-      "value": 3.5,
-      "group": "Water"
-    },
-    {
-      "id": "experienceMode",
-      "label": "Experience Mode",
-      "type": "enum",
-      "options": ["water", "fire", "tron", "pacman", "ant", "rd", "ink"],
-      "value": "water",
+      "id": "layers.invertMask",
+      "label": "Invert Mask",
+      "type": "bool",
+      "value": false,
       "group": "Global"
     },
     {
-      "id": "ui.showGui",
-      "label": "Show GUI",
+      "id": "layers.showParticles",
+      "label": "Show Particles",
       "type": "bool",
       "value": true,
-      "group": "Interface"
+      "group": "Global"
     },
     {
-      "id": "ui.showDebug",
-      "label": "Show Debug Panel",
+      "id": "layers.showWetness",
+      "label": "Show Wetness",
       "type": "bool",
       "value": true,
-      "group": "Interface"
+      "group": "Global",
+      "modes": ["water"]
+    },
+    {
+      "id": "layers.showWaterField",
+      "label": "Show Water Field",
+      "type": "bool",
+      "value": true,
+      "group": "Global",
+      "modes": ["water"]
+    },
+    {
+      "id": "layers.showCalibration",
+      "label": "Show Calibration",
+      "type": "bool",
+      "value": true,
+      "group": "Global"
+    },
+    {
+      "id": "layers.showSpawnSources",
+      "label": "Show Spawn Sources",
+      "type": "bool",
+      "value": true,
+      "group": "Global",
+      "modes": ["water", "fire"]
     }
   ]
 }
@@ -202,10 +261,18 @@ Sent automatically to every newly connected client, and in response to `getState
   "type": "state",
   "values": {
     "global.brightness": 1.0,
-    "water.particleSize": 3.5,
     "experienceMode": "water",
-    "ui.showGui": true,
-    "ui.showDebug": true
+    "app.imageFit": false,
+    "ui.showGui": false,
+    "ui.showDebug": false,
+    "layers.showMask": true,
+    "layers.maskOpacity": 1.0,
+    "layers.invertMask": false,
+    "layers.showParticles": true,
+    "layers.showWetness": true,
+    "layers.showWaterField": true,
+    "layers.showCalibration": true,
+    "layers.showSpawnSources": true
   }
 }
 ```
@@ -395,15 +462,23 @@ On connect the OF app sends two messages in sequence:
 1. `paramSchema` — full schema with labels, types, ranges, groups, and current values
 2. `state` — flat `{ values: { id: value, ... } }` map
 
-### Currently exposed parameters (5 MVP bindings)
+### Currently exposed parameters
 
 | Public ID | Router Key | Type | Min | Max | Step | Default | Group |
 |---|---|---|---|---|---|---|---|
-| `global.brightness` | `render.globalBrightness` | float | 0.0 | 1.0 | 0.01 | 1.0 | Global |
-| `water.particleSize` | `water.particleSize` | float | 1.0 | 20.0 | 0.1 | 3.5 | Water |
+| `global.brightness` | `render.globalBrightness` | float | 0.45 | 1.75 | 0.01 | 1.0 | Global |
 | `experienceMode` | `app.experienceMode` | enum | — | — | — | `"water"` | Global |
-| `ui.showGui` | `ui.showGui` | bool | — | — | — | `true` | Interface |
-| `ui.showDebug` | `ui.showDebug` | bool | — | — | — | `true` | Interface |
+| `app.imageFit` | `app.imageFit` | bool | — | — | — | `false` | Global |
+| `ui.showGui` | `ui.showGui` | bool | — | — | — | `false` | Global |
+| `ui.showDebug` | `ui.showDebug` | bool | — | — | — | `false` | Global |
+| `layers.showMask` | `layers.showMask` | bool | — | — | — | `true` | Global |
+| `layers.maskOpacity` | `layers.maskOpacity` | float | 0.0 | 1.0 | 0.01 | 1.0 | Global |
+| `layers.invertMask` | `layers.invertMask` | bool | — | — | — | `false` | Global |
+| `layers.showParticles` | `layers.showParticles` | bool | — | — | — | `true` | Global |
+| `layers.showWetness` | `layers.showWetness` | bool | — | — | — | `true` | Global |
+| `layers.showWaterField` | `layers.showWaterField` | bool | — | — | — | `true` | Global |
+| `layers.showCalibration` | `layers.showCalibration` | bool | — | — | — | `true` | Global |
+| `layers.showSpawnSources` | `layers.showSpawnSources` | bool | — | — | — | `true` | Global |
 
 > **Note:** The remaining ~182 router parameters exist in OF (see Section 5) but are not yet exposed via the web API. They can only be changed via the ofxGui panel, keyboard, or presets today.
 
@@ -463,15 +538,16 @@ The table below documents the complete registry. All parameters exist in `Contro
 |---|---|---|---|---|---|
 | `app.imageFit` | int | 0 | 0 | 1 | 0=Centered, 1=FullScreen |
 | `app.experienceMode` | int | 0 | 0 | 7 | Web-exposed as `experienceMode` enum |
-| `ui.showGui` | bool | true | — | — | Web-exposed |
-| `ui.showDebug` | bool | true | — | — | Web-exposed |
-| `layers.showMask` | bool | true | — | — | |
-| `layers.maskOpacity` | float | 1.0 | 0.0 | 1.0 | |
-| `layers.showParticles` | bool | true | — | — | |
-| `layers.showWetness` | bool | true | — | — | |
-| `layers.showWaterField` | bool | true | — | — | |
-| `layers.showCalibration` | bool | true | — | — | |
-| `layers.showSpawnSources` | bool | false | — | — | |
+| `ui.showGui` | bool | false | — | — | Web-exposed (Global group) |
+| `ui.showDebug` | bool | false | — | — | Web-exposed (Global group) |
+| `layers.showMask` | bool | true | — | — | Web-exposed (Global group) |
+| `layers.maskOpacity` | float | 1.0 | 0.0 | 1.0 | Web-exposed (Global group) |
+| `layers.invertMask` | bool | false | — | — | Web-exposed (Global group) |
+| `layers.showParticles` | bool | true | — | — | Web-exposed (Global group) |
+| `layers.showWetness` | bool | true | — | — | Web-exposed (Global group) |
+| `layers.showWaterField` | bool | true | — | — | Web-exposed (Global group) |
+| `layers.showCalibration` | bool | true | — | — | Web-exposed (Global group) |
+| `layers.showSpawnSources` | bool | true | — | — | Web-exposed (Global group) |
 
 #### Water / Spawning group
 
@@ -1072,6 +1148,52 @@ Use the following as static mock data when the OF app is not running.
       "id": "global.brightness",
       "label": "Brightness",
       "type": "float",
+      "min": 0.45,
+      "max": 1.75,
+      "step": 0.01,
+      "value": 1.0,
+      "group": "Global"
+    },
+    {
+      "id": "experienceMode",
+      "label": "Experience Mode",
+      "type": "enum",
+      "options": ["water", "fire", "tron", "pacman", "ant", "ink"],
+      "value": "water",
+      "group": "Global"
+    },
+    {
+      "id": "app.imageFit",
+      "label": "Image Fit",
+      "type": "bool",
+      "value": false,
+      "group": "Global"
+    },
+    {
+      "id": "ui.showGui",
+      "label": "Show GUI",
+      "type": "bool",
+      "value": false,
+      "group": "Global"
+    },
+    {
+      "id": "ui.showDebug",
+      "label": "Show Debug Panel",
+      "type": "bool",
+      "value": false,
+      "group": "Global"
+    },
+    {
+      "id": "layers.showMask",
+      "label": "Show Mask",
+      "type": "bool",
+      "value": true,
+      "group": "Global"
+    },
+    {
+      "id": "layers.maskOpacity",
+      "label": "Mask Opacity",
+      "type": "float",
       "min": 0.0,
       "max": 1.0,
       "step": 0.01,
@@ -1079,36 +1201,49 @@ Use the following as static mock data when the OF app is not running.
       "group": "Global"
     },
     {
-      "id": "water.particleSize",
-      "label": "Water Particle Size",
-      "type": "float",
-      "min": 1.0,
-      "max": 20.0,
-      "step": 0.1,
-      "value": 3.5,
-      "group": "Water"
-    },
-    {
-      "id": "experienceMode",
-      "label": "Experience Mode",
-      "type": "enum",
-      "options": ["water", "fire", "tron", "pacman", "ant", "rd", "ink"],
-      "value": "water",
+      "id": "layers.invertMask",
+      "label": "Invert Mask",
+      "type": "bool",
+      "value": false,
       "group": "Global"
     },
     {
-      "id": "ui.showGui",
-      "label": "Show GUI",
+      "id": "layers.showParticles",
+      "label": "Show Particles",
       "type": "bool",
       "value": true,
-      "group": "Interface"
+      "group": "Global"
     },
     {
-      "id": "ui.showDebug",
-      "label": "Show Debug Panel",
+      "id": "layers.showWetness",
+      "label": "Show Wetness",
       "type": "bool",
       "value": true,
-      "group": "Interface"
+      "group": "Global",
+      "modes": ["water"]
+    },
+    {
+      "id": "layers.showWaterField",
+      "label": "Show Water Field",
+      "type": "bool",
+      "value": true,
+      "group": "Global",
+      "modes": ["water"]
+    },
+    {
+      "id": "layers.showCalibration",
+      "label": "Show Calibration",
+      "type": "bool",
+      "value": true,
+      "group": "Global"
+    },
+    {
+      "id": "layers.showSpawnSources",
+      "label": "Show Spawn Sources",
+      "type": "bool",
+      "value": true,
+      "group": "Global",
+      "modes": ["water", "fire"]
     }
   ]
 }
@@ -1121,10 +1256,18 @@ Use the following as static mock data when the OF app is not running.
   "type": "state",
   "values": {
     "global.brightness": 1.0,
-    "water.particleSize": 3.5,
     "experienceMode": "water",
-    "ui.showGui": true,
-    "ui.showDebug": true
+    "app.imageFit": false,
+    "ui.showGui": false,
+    "ui.showDebug": false,
+    "layers.showMask": true,
+    "layers.maskOpacity": 1.0,
+    "layers.invertMask": false,
+    "layers.showParticles": true,
+    "layers.showWetness": true,
+    "layers.showWaterField": true,
+    "layers.showCalibration": true,
+    "layers.showSpawnSources": true
   }
 }
 ```

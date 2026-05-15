@@ -30,6 +30,8 @@ public:
 	int port() const { return port_; }
 
 	void setOnSimulationReset(std::function<void()> cb) { onSimulationReset_ = std::move(cb); }
+	/// Callback receives the absolute path of the newly active mask.
+	void setOnMaskReload(std::function<void(const std::string &)> cb) { onMaskReload_ = std::move(cb); }
 
 	/// Returns localhost WebSocket URL.
 	std::string getLocalhostWsUrl() const;
@@ -49,6 +51,7 @@ public:
 	/// HTTP handlers (called from CivetWeb worker threads).
 	int onMaskUpload(struct mg_connection * conn);
 	int onMaskImage(struct mg_connection * conn);
+	int onMaskLibraryApi(struct mg_connection * conn);
 	int onOptionsRequest(struct mg_connection * conn);
 	int onNotFound(struct mg_connection * conn);
 
@@ -106,6 +109,10 @@ private:
 
 	std::atomic<int> maskVersion_ {0};
 	std::function<void()> onSimulationReset_;
+	std::function<void(const std::string &)> onMaskReload_;
+
+	// Tracks which mask is currently active (ID: "default" or filename in user-masks/).
+	std::string activeMaskId_ = "default";
 
 	std::mutex clientsMutex_;
 	std::set<struct mg_connection *> wsClients_;
@@ -121,7 +128,7 @@ private:
 	std::deque<InboundFrame> pendingInbound_;
 
 	// Mask reload queued from HTTP thread to main thread
-	std::mutex maskReloadMutex_;
+	mutable std::mutex maskReloadMutex_;
 	bool pendingMaskReload_ = false;
 	std::string pendingMaskPath_;
 	std::string uploadedMaskPath_;  // full path of last successful upload (any extension)

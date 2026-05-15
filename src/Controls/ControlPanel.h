@@ -15,8 +15,8 @@ public:
 
 	AppTypes::ImageFitMode imageFitMode() const { return pImageFit.get() ? AppTypes::ImageFitMode::FullScreen : AppTypes::ImageFitMode::Centered; }
 
-	ofParameter<bool> pShowGui {"showGui", true};
-	ofParameter<bool> pShowDebugOverlay {"showDebugOverlay", true};
+	ofParameter<bool> pShowGui {"showGui", false};
+	ofParameter<bool> pShowDebugOverlay {"showDebugOverlay", false};
 	ofParameter<bool> pImageFit {"imageFit", false};
 	ofParameter<int> pExperienceModeIndex {"experienceMode", static_cast<int>(ExperienceMode::Water), 0, 6};
 

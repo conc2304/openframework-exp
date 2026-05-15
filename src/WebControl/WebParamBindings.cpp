@@ -164,14 +164,14 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router) {
 
 	// ── Interface ─────────────────────────────────────────────────────────────
 
-	addBool("ui.showGui", ControlKeys::kUiShowGui, "Show GUI", "Interface");
+	addBool("ui.showGui", ControlKeys::kUiShowGui, "Show GUI", "Global");
 	out.back().uiManifest = {
 	    {"id", "ui.showGui"}, {"path", "ui.showGui"}, {"scope", "global"},
 	    {"label", "Show GUI"}, {"category", "advanced"}, {"categoryLabel", "Advanced"},
 	    {"categoryOrder", 90}, {"order", 10}, {"control", "boolean"}, {"layout", "compact"},
-	    {"defaultValue", true}, {"placement", "globalDrawer"}, {"advanced", true}
+	    {"defaultValue", false}, {"placement", "globalDrawer"}, {"advanced", true}
 	};
-	addBool("ui.showDebug", ControlKeys::kUiShowDebug, "Show Debug Panel", "Interface");
+	addBool("ui.showDebug", ControlKeys::kUiShowDebug, "Show Debug Panel", "Global");
 	out.back().uiManifest = {
 	    {"id", "ui.showDebug"}, {"path", "ui.showDebug"}, {"scope", "global"},
 	    {"label", "Show Debug Panel"}, {"category", "advanced"}, {"categoryLabel", "Advanced"},
@@ -181,7 +181,7 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router) {
 
 	// ── Layers ────────────────────────────────────────────────────────────────
 
-	addBool("layers.showMask", ControlKeys::kLayersShowMask, "Show Mask", "Layers");
+	addBool("layers.showMask", ControlKeys::kLayersShowMask, "Show Mask", "Global");
 	out.back().uiManifest = {
 	    {"id", "layers.showMask"}, {"path", "layers.showMask"}, {"scope", "global"},
 	    {"label", "Show Mask"}, {"category", "viewOverlays"}, {"categoryLabel", "View Overlays"},
@@ -189,7 +189,7 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router) {
 	    {"defaultValue", true}, {"placement", "globalDrawer"},
 	    {"summary", {{"include", true}, {"order", 30}, {"format", "onOff"}}}
 	};
-	addFloat("layers.maskOpacity", ControlKeys::kLayersMaskOpacity, "Mask Opacity", 0.f, 1.f, 0.01f, "Layers");
+	addFloat("layers.maskOpacity", ControlKeys::kLayersMaskOpacity, "Mask Opacity", 0.f, 1.f, 0.01f, "Global");
 	out.back().uiManifest = {
 	    {"id", "layers.maskOpacity"}, {"path", "layers.maskOpacity"}, {"scope", "global"},
 	    {"label", "Mask Opacity"}, {"category", "viewOverlays"}, {"categoryLabel", "View Overlays"},
@@ -198,7 +198,7 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router) {
 	    {"placement", "globalDrawer"},
 	    {"dependsOn", ofJson::array({{{"path", "layers.showMask"}, {"equals", true}, {"effect", "disable"}}})}
 	};
-	addBool("layers.invertMask", ControlKeys::kLayersMaskInvert, "Invert Mask", "Layers");
+	addBool("layers.invertMask", ControlKeys::kLayersMaskInvert, "Invert Mask", "Global");
 	out.back().uiManifest = {
 	    {"id", "layers.invertMask"}, {"path", "layers.invertMask"}, {"scope", "global"},
 	    {"label", "Invert Mask"}, {"category", "viewOverlays"}, {"categoryLabel", "View Overlays"},
@@ -206,23 +206,41 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router) {
 	    {"defaultValue", false}, {"placement", "globalDrawer"},
 	    {"dependsOn", ofJson::array({{{"path", "layers.showMask"}, {"equals", true}, {"effect", "disable"}}})}
 	};
-	addBool("layers.showParticles", ControlKeys::kLayersShowParticles, "Show Particles", "Layers");
+	addBool("layers.showParticles", ControlKeys::kLayersShowParticles, "Show Particles", "Global");
 	out.back().uiManifest = {
 	    {"id", "layers.showParticles"}, {"path", "layers.showParticles"}, {"scope", "global"},
 	    {"label", "Show Particles"}, {"category", "viewOverlays"}, {"categoryLabel", "View Overlays"},
 	    {"categoryOrder", 20}, {"order", 30}, {"control", "boolean"}, {"layout", "compact"},
 	    {"defaultValue", true}, {"placement", "globalDrawer"}
 	};
-	addBool("layers.showWetness", ControlKeys::kLayersShowWetness, "Show Wetness", "Layers", {"water"});
-	addBool("layers.showWaterField", ControlKeys::kLayersShowWaterField, "Show Water Field", "Layers", {"water"});
-	addBool("layers.showCalibration", ControlKeys::kLayersShowCalibration, "Show Calibration", "Layers");
+	addBool("layers.showWetness", ControlKeys::kLayersShowWetness, "Show Wetness", "Global", {"water"});
+	out.back().uiManifest = {
+	    {"id", "layers.showWetness"}, {"path", "layers.showWetness"}, {"scope", "global"},
+	    {"label", "Show Wetness"}, {"category", "viewOverlays"}, {"categoryLabel", "View Overlays"},
+	    {"categoryOrder", 20}, {"order", 35}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", true}, {"placement", "globalDrawer"}, {"modes", ofJson::array({"water"})}
+	};
+	addBool("layers.showWaterField", ControlKeys::kLayersShowWaterField, "Show Water Field", "Global", {"water"});
+	out.back().uiManifest = {
+	    {"id", "layers.showWaterField"}, {"path", "layers.showWaterField"}, {"scope", "global"},
+	    {"label", "Show Water Field"}, {"category", "viewOverlays"}, {"categoryLabel", "View Overlays"},
+	    {"categoryOrder", 20}, {"order", 36}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", true}, {"placement", "globalDrawer"}, {"modes", ofJson::array({"water"})}
+	};
+	addBool("layers.showCalibration", ControlKeys::kLayersShowCalibration, "Show Calibration", "Global");
 	out.back().uiManifest = {
 	    {"id", "layers.showCalibration"}, {"path", "layers.showCalibration"}, {"scope", "global"},
 	    {"label", "Show Calibration"}, {"category", "viewOverlays"}, {"categoryLabel", "View Overlays"},
 	    {"categoryOrder", 20}, {"order", 40}, {"control", "boolean"}, {"layout", "compact"},
 	    {"defaultValue", true}, {"placement", "globalDrawer"}
 	};
-	addBool("layers.showSpawnSources", ControlKeys::kLayersShowSpawnSources, "Show Spawn Sources", "Layers", {"water", "fire"});
+	addBool("layers.showSpawnSources", ControlKeys::kLayersShowSpawnSources, "Show Spawn Sources", "Global", {"water", "fire"});
+	out.back().uiManifest = {
+	    {"id", "layers.showSpawnSources"}, {"path", "layers.showSpawnSources"}, {"scope", "global"},
+	    {"label", "Show Spawn Sources"}, {"category", "viewOverlays"}, {"categoryLabel", "View Overlays"},
+	    {"categoryOrder", 20}, {"order", 45}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", true}, {"placement", "globalDrawer"}, {"modes", ofJson::array({"water", "fire"})}
+	};
 
 	// ── Render / Polish ───────────────────────────────────────────────────────
 

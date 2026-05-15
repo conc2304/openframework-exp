@@ -33,6 +33,10 @@ void ofApp::setup() {
 	controlRouter.setup(gui);
 	webControl_.setup(&controlRouter, &projectionMapper, &presets, 8080);
 	webControl_.setOnSimulationReset([this]() { restartSimulation(); });
+	webControl_.setOnMaskReload([this](const std::string & absPath) {
+		imageMaps.setActiveMask(absPath);
+		reloadAssets();
+	});
 	presets.setControlRouter(&controlRouter);
 	presets.setOnPresetSelected([this]() { restartSimulation(); });
 

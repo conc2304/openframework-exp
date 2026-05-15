@@ -8,6 +8,8 @@
 #include <cstring>
 #include <limits>
 #include <unordered_map>
+#include <ctime>
+#include <sys/stat.h>
 #if defined(__APPLE__) || defined(__linux__)
 #include <arpa/inet.h>
 #include <ifaddrs.h>
@@ -81,8 +83,8 @@ int httpMaskImage(struct mg_connection * conn, void * cbdata) {
 	return static_cast<WebControlServer *>(cbdata)->onMaskImage(conn);
 }
 
-int httpOptions(struct mg_connection * conn, void * cbdata) {
-	return static_cast<WebControlServer *>(cbdata)->onOptionsRequest(conn);
+int httpMaskLibrary(struct mg_connection * conn, void * cbdata) {
+	return static_cast<WebControlServer *>(cbdata)->onMaskLibraryApi(conn);
 }
 
 int httpNotFound(struct mg_connection * conn, void * cbdata) {
@@ -91,7 +93,7 @@ int httpNotFound(struct mg_connection * conn, void * cbdata) {
 
 void addCorsHeaders(struct mg_connection * conn) {
 	mg_response_header_add(conn, "Access-Control-Allow-Origin", "*", -1);
-	mg_response_header_add(conn, "Access-Control-Allow-Methods", "GET, POST, OPTIONS", -1);
+	mg_response_header_add(conn, "Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS", -1);
 	mg_response_header_add(conn, "Access-Control-Allow-Headers", "Content-Type", -1);
 	mg_response_header_add(conn, "Access-Control-Max-Age", "3600", -1);
 }
@@ -155,9 +157,15 @@ void WebControlServer::setup(ControlRouter * router, ProjectionMapper * projecti
 		return;
 	}
 
+	// Create user-masks directory if it doesn't exist
+	const std::string userMasksDir = ofToDataPath("images/user-masks", true);
+	mkdir(userMasksDir.c_str(), 0755);
+
 	mg_set_websocket_handler(ctx_, "/ws", webWsConnect, webWsReady, webWsData, webWsClose, this);
 	mg_set_request_handler(ctx_, "/api/mask/upload", httpMaskUpload, this);
 	mg_set_request_handler(ctx_, "/api/mask/current.png", httpMaskImage, this);
+	mg_set_request_handler(ctx_, "/api/masks", httpMaskLibrary, this);
+	mg_set_request_handler(ctx_, "/api/masks/**", httpMaskLibrary, this);
 	mg_set_request_handler(ctx_, "**", httpNotFound, this);
 
 	ofLogWarning("WebControlServer") << "HTTP + WS ready (this machine): http://127.0.0.1:" << port_
@@ -205,20 +213,26 @@ void WebControlServer::update() {
 
 	// Process any mask reload queued from HTTP thread
 	std::string maskPath;
+	std::string snapshotMaskId;
 	bool doReload = false;
 	{
 		std::lock_guard<std::mutex> lock(maskReloadMutex_);
 		if(pendingMaskReload_) {
 			doReload = true;
 			maskPath = pendingMaskPath_;
+			snapshotMaskId = activeMaskId_;
 			pendingMaskReload_ = false;
 		}
 	}
 	if(doReload) {
-		ofJson msg;
-		msg["type"] = "maskChanged";
-		msg["maskVersion"] = maskVersion_.load();
-		broadcastJson(msg);
+		if(onMaskReload_) {
+			onMaskReload_(maskPath);  // empty path = revert to default
+		}
+		ofJson broadcastMsg;
+		broadcastMsg["type"] = "maskChanged";
+		broadcastMsg["maskVersion"] = maskVersion_.load();
+		broadcastMsg["activeMaskId"] = snapshotMaskId;
+		broadcastJson(broadcastMsg);
 	}
 }
 
@@ -389,6 +403,12 @@ ofJson WebControlServer::buildFullStateMessage() const {
 	if(presetManager_) {
 		msg["preset"] = presetManager_->currentPresetId();
 		msg["presets"] = buildPresetsJson();
+	}
+
+	// Active mask
+	{
+		std::lock_guard<std::mutex> lock(maskReloadMutex_);
+		msg["activeMaskId"] = activeMaskId_;
 	}
 
 	return msg;
@@ -866,12 +886,31 @@ void WebControlServer::handlePatchSettings(struct mg_connection * conn, const of
 
 // ── HTTP handlers ─────────────────────────────────────────────────────────────
 
-/// Extracts image bytes and MIME type from a multipart/form-data body.
+/// Extract Content-Disposition filename from multipart part headers.
+static std::string extractMultipartFilename(const std::string & partHeaders) {
+	for(const auto * key : {"Content-Disposition:", "content-disposition:"}) {
+		const auto pos = partHeaders.find(key);
+		if(pos == std::string::npos) continue;
+		const auto fnPos = partHeaders.find("filename=", pos);
+		if(fnPos == std::string::npos) continue;
+		auto start = fnPos + 9;
+		bool quoted = start < partHeaders.size() && partHeaders[start] == '"';
+		if(quoted) ++start;
+		auto end = partHeaders.find(quoted ? '"' : ';', start);
+		if(end == std::string::npos) end = partHeaders.find("\r\n", start);
+		if(end == std::string::npos) end = partHeaders.size();
+		return partHeaders.substr(start, end - start);
+	}
+	return {};
+}
+
+/// Extracts image bytes, MIME type, and optional filename from a multipart/form-data body.
 /// Finds the first part (any field name) and copies its payload into outBytes.
 static bool parseMultipart(const std::vector<char> & body,
                             const std::string & contentType,
                             std::vector<char> & outBytes,
-                            std::string & outMimeType) {
+                            std::string & outMimeType,
+                            std::string * outFilename = nullptr) {
 	auto bPos = contentType.find("boundary=");
 	if(bPos == std::string::npos) return false;
 	std::string bValue = contentType.substr(bPos + 9);
@@ -908,6 +947,9 @@ static bool parseMultipart(const std::vector<char> & body,
 		outMimeType = partHeaders.substr(valStart, valEnd - valStart);
 		break;
 	}
+	if(outFilename) {
+		*outFilename = extractMultipartFilename(partHeaders);
+	}
 
 	const auto dataStart = headersEnd + 4;
 	const std::string closing = "\r\n" + boundary;
@@ -917,6 +959,40 @@ static bool parseMultipart(const std::vector<char> & body,
 	outBytes.assign(body.begin() + static_cast<std::ptrdiff_t>(dataStart),
 	                body.begin() + static_cast<std::ptrdiff_t>(dataEnd));
 	return true;
+}
+
+/// Returns true if `id` is a safe mask identifier (filename chars only, no path traversal).
+static bool isValidMaskId(const std::string & id) {
+	if(id.empty() || id.size() > 128) return false;
+	for(char c : id) {
+		if(!std::isalnum(static_cast<unsigned char>(c)) && c != '.' && c != '-' && c != '_') return false;
+	}
+	return id.find("..") == std::string::npos && id.front() != '.';
+}
+
+/// Sanitize an arbitrary filename: keep [a-zA-Z0-9._-], replace others with '_', strip leading dots.
+static std::string sanitizeFilename(const std::string & raw) {
+	std::string s;
+	s.reserve(raw.size());
+	for(char c : raw) {
+		s += (std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-' || c == '_') ? c : '_';
+	}
+	while(!s.empty() && s.front() == '.') s.erase(s.begin());
+	if(s.empty()) s = "mask";
+	if(s.size() > 128) s.resize(128);
+	return s;
+}
+
+/// Build a mask entry JSON object for the library list.
+static ofJson makeMaskEntry(const std::string & id, const std::string & name, bool deletable,
+                             const std::string & activeMaskId) {
+	return {{"id", id},
+	        {"name", name},
+	        {"imageUrl", "/api/masks/" + id + "/image"},
+	        {"thumbUrl", "/api/masks/" + id + "/thumb"},
+	        {"source", deletable ? "user" : "default"},
+	        {"deletable", deletable},
+	        {"active", id == activeMaskId}};
 }
 
 int WebControlServer::onOptionsRequest(struct mg_connection * conn) {
@@ -977,8 +1053,9 @@ int WebControlServer::onMaskUpload(struct mg_connection * conn) {
 	// Extract image bytes — handle both raw binary and multipart/form-data
 	std::vector<char> imageBytes;
 	std::string imageMimeType;
+	std::string originalFilename;
 	if(contentType.find("multipart/form-data") != std::string::npos) {
-		if(!parseMultipart(buf, contentType, imageBytes, imageMimeType)) {
+		if(!parseMultipart(buf, contentType, imageBytes, imageMimeType, &originalFilename)) {
 			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid multipart body"})");
 			return 1;
 		}
@@ -999,9 +1076,21 @@ int WebControlServer::onMaskUpload(struct mg_connection * conn) {
 		return 1;
 	}
 
-	// Save to disk with format-appropriate extension so OF's image loader picks the right decoder
+	// Derive a safe filename: use the original name if available, else timestamp + ext
 	const std::string ext = isJpeg ? ".jpg" : isWebp ? ".webp" : ".png";
-	const std::string savePath = ofToDataPath("images/uploaded_mask" + ext, true);
+	std::string maskId;
+	if(!originalFilename.empty()) {
+		maskId = sanitizeFilename(originalFilename);
+		// Ensure correct extension
+		const auto dot = maskId.rfind('.');
+		if(dot == std::string::npos) {
+			maskId += ext;
+		}
+	} else {
+		maskId = "mask_" + std::to_string(std::time(nullptr)) + ext;
+	}
+
+	const std::string savePath = ofToDataPath("images/user-masks/" + maskId, true);
 	const ofBuffer ofBuf(imageBytes.data(), imageBytes.size());
 	if(!ofBufferToFile(savePath, ofBuf)) {
 		sendJsonResponse(conn, 500, R"({"ok":false,"error":"Failed to save file"})");
@@ -1012,18 +1101,158 @@ int WebControlServer::onMaskUpload(struct mg_connection * conn) {
 	{
 		std::lock_guard<std::mutex> lock(maskReloadMutex_);
 		uploadedMaskPath_ = savePath;
+		activeMaskId_ = maskId;
 		pendingMaskReload_ = true;
 		pendingMaskPath_ = savePath;
 	}
 
-	const std::string imageUrl = "/api/mask/current.png?v=" + std::to_string(maskVersion_);
 	const ofJson resp = {{"ok", true},
-	                     {"mask",
-	                      {{"id", "uploaded-" + std::to_string(maskVersion_)},
-	                       {"name", "uploaded_mask.png"},
-	                       {"imageUrl", imageUrl},
-	                       {"source", "uploaded"}}}};
+	                     {"mask", makeMaskEntry(maskId, maskId, true, maskId)}};
 	sendJsonResponse(conn, 200, resp.dump());
+	return 1;
+}
+
+int WebControlServer::onMaskLibraryApi(struct mg_connection * conn) {
+	const auto * ri = mg_get_request_info(conn);
+	if(!ri || !ri->local_uri) return 0;
+
+	const std::string method = ri->request_method;
+	const std::string uri = ri->local_uri;
+
+	if(method == "OPTIONS") return onOptionsRequest(conn);
+
+	// Strip "/api/masks" prefix, leaving "" | "/" | "/{id}" | "/{id}/{action}"
+	std::string rest = uri.size() > 10 ? uri.substr(10) : "";  // len("/api/masks") == 10
+	if(!rest.empty() && rest.front() == '/') rest.erase(rest.begin());
+
+	// GET /api/masks — list all masks
+	if(rest.empty() && method == "GET") {
+		std::string currentId;
+		{
+			std::lock_guard<std::mutex> lock(maskReloadMutex_);
+			currentId = activeMaskId_;
+		}
+
+		ofJson masks = ofJson::array();
+		// Default mask first
+		const std::string defaultAbs = ofToDataPath("images/fireplace_mask.png", true);
+		if(ofFile::doesFileExist(defaultAbs)) {
+			masks.push_back(makeMaskEntry("default", "fireplace_mask.png", false, currentId));
+		}
+		// User masks
+		const std::string userDir = ofToDataPath("images/user-masks", true);
+		ofDirectory dir(userDir);
+		dir.allowExt("png"); dir.allowExt("jpg"); dir.allowExt("jpeg"); dir.allowExt("webp");
+		dir.listDir();
+		for(const auto & f : dir.getFiles()) {
+			const std::string fname = f.getFileName();
+			masks.push_back(makeMaskEntry(fname, fname, true, currentId));
+		}
+		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"masks", masks}, {"active", currentId}}.dump());
+		return 1;
+	}
+
+	// POST /api/masks or /api/masks/upload — upload new mask
+	if((rest.empty() && method == "POST") || rest == "upload") {
+		return onMaskUpload(conn);
+	}
+
+	// /{id} or /{id}/{action}
+	const auto slash = rest.find('/');
+	const std::string maskId = slash == std::string::npos ? rest : rest.substr(0, slash);
+	const std::string action = slash == std::string::npos ? "" : rest.substr(slash + 1);
+
+	if(!isValidMaskId(maskId)) {
+		sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid mask ID"})");
+		return 1;
+	}
+
+	// Resolve absolute path for this mask ID
+	auto resolveMaskPath = [&](const std::string & id) -> std::string {
+		if(id == "default") return ofToDataPath("images/fireplace_mask.png", true);
+		// Try exact filename match, then with common extensions
+		const std::string base = ofToDataPath("images/user-masks/" + id, true);
+		if(ofFile::doesFileExist(base)) return base;
+		return {};
+	};
+
+	// GET /{id} or /{id}/image or /{id}/thumb — serve mask file
+	if(method == "GET" && (action.empty() || action == "image" || action == "thumb")) {
+		const std::string path = resolveMaskPath(maskId);
+		if(path.empty()) {
+			sendJsonResponse(conn, 404, R"({"ok":false,"error":"Mask not found"})");
+			return 1;
+		}
+		const ofBuffer fileBuf = ofBufferFromFile(path);
+		if(fileBuf.size() == 0) {
+			mg_send_http_error(conn, 500, "Failed to read file");
+			return 1;
+		}
+		const auto dot = path.rfind('.');
+		const std::string ext = dot != std::string::npos ? path.substr(dot) : "";
+		const std::string mime = (ext == ".jpg" || ext == ".jpeg") ? "image/jpeg"
+		                       : (ext == ".webp") ? "image/webp" : "image/png";
+		const std::string lenStr = std::to_string(fileBuf.size());
+		mg_response_header_start(conn, 200);
+		mg_response_header_add(conn, "Content-Type", mime.c_str(), -1);
+		mg_response_header_add(conn, "Content-Length", lenStr.c_str(), -1);
+		mg_response_header_add(conn, "Cache-Control", "no-store", -1);
+		addCorsHeaders(conn);
+		mg_response_header_send(conn);
+		mg_write(conn, fileBuf.getData(), static_cast<int>(fileBuf.size()));
+		return 1;
+	}
+
+	// POST /{id}/activate — set as active mask
+	if(method == "POST" && action == "activate") {
+		const std::string path = resolveMaskPath(maskId);
+		if(path.empty()) {
+			sendJsonResponse(conn, 404, R"({"ok":false,"error":"Mask not found"})");
+			return 1;
+		}
+		++maskVersion_;
+		{
+			std::lock_guard<std::mutex> lock(maskReloadMutex_);
+			uploadedMaskPath_ = path;
+			activeMaskId_ = maskId;
+			pendingMaskReload_ = true;
+			pendingMaskPath_ = path;
+		}
+		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"active", maskId}}.dump());
+		return 1;
+	}
+
+	// DELETE /{id} — delete user mask (default is protected)
+	if(method == "DELETE" && action.empty()) {
+		if(maskId == "default") {
+			sendJsonResponse(conn, 403, R"({"ok":false,"error":"Cannot delete the default mask"})");
+			return 1;
+		}
+		const std::string path = resolveMaskPath(maskId);
+		if(path.empty()) {
+			sendJsonResponse(conn, 404, R"({"ok":false,"error":"Mask not found"})");
+			return 1;
+		}
+		ofFile f(path);
+		if(!f.remove()) {
+			sendJsonResponse(conn, 500, R"({"ok":false,"error":"Failed to delete file"})");
+			return 1;
+		}
+		// If this was the active mask, revert to default
+		{
+			std::lock_guard<std::mutex> lock(maskReloadMutex_);
+			if(activeMaskId_ == maskId) {
+				activeMaskId_ = "default";
+				uploadedMaskPath_ = {};
+				pendingMaskReload_ = true;
+				pendingMaskPath_ = {};
+			}
+		}
+		sendJsonResponse(conn, 200, R"({"ok":true})");
+		return 1;
+	}
+
+	mg_send_http_error(conn, 405, "Method Not Allowed");
 	return 1;
 }
 

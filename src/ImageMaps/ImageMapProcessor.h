@@ -9,6 +9,9 @@ class ImageMapProcessor {
 public:
 	void reload();
 
+	/// Override the path loaded by reload(). Pass an absolute path, or "" to revert to the default mask.
+	void setActiveMask(const std::string & absPath);
+
 	bool isLoaded() const { return loaded; }
 	glm::ivec2 imagePixelSize() const;
 
@@ -43,10 +46,12 @@ public:
 
 private:
 	bool tryLoad(const std::string & dataRelativePath);
+	bool tryLoadAbs(const std::string & absPath);
 	void clearDerivedMaps();
 
 	ofImage mask;
 	bool loaded = false;
+	std::string activeMaskAbsPath_;
 	bool derivedReady = false;
 	bool invertMask_ = false;
 
