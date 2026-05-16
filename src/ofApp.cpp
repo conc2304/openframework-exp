@@ -31,11 +31,14 @@ void ofApp::setup() {
 	gui.setExperienceMode(experienceMode);
 	presets.setControlPanel(&gui);
 	controlRouter.setup(gui);
-	webControl_.setup(&controlRouter, &projectionMapper, &presets, 8080);
+	webControl_.setup(&controlRouter, &projectionMapper, &presets, &spawnConfigManager_, 8080);
 	webControl_.setOnSimulationReset([this]() { restartSimulation(); });
 	webControl_.setOnMaskReload([this](const std::string & absPath) {
 		imageMaps.setActiveMask(absPath);
 		reloadAssets();
+	});
+	webControl_.setOnSpawnConfigActivate([this](const std::string & maskId, const std::string & configId) {
+		onSpawnConfigActivate(maskId, configId);
 	});
 	presets.setControlRouter(&controlRouter);
 	presets.setOnPresetSelected([this]() { restartSimulation(); });
@@ -112,6 +115,7 @@ void ofApp::reloadAssets() {
 	ofLogNotice("ofApp") << "Reload from disk (shift+r): mask, presets, calibration, sim buffers…";
 
 	imageMaps.reload();
+	imageMaps.clearActiveSpawnConfig();
 	imageMaps.processDerivedMaps();
 	if(imageMaps.isLoaded()) {
 		ofLogNotice("ofApp") << "Mask image: loaded.";
@@ -130,6 +134,7 @@ void ofApp::reloadAssets() {
 	collisionField.setup(sw, sh);
 	groutField.setup(sw, sh);
 	particles.setup();
+	particles.clearSpawnRegions();
 	if(imageMaps.hasDerivedMaps()) {
 		const ControlState & rs = controlRouter.state();
 		imageMaps.rebuildSpawnChannels(rs.waterSpawnBandHeight, rs.waterMinSpawnChannelWidth);
@@ -160,6 +165,34 @@ void ofApp::reloadAssets() {
 	antMode.setMaps(&imageMaps);
 	inkMode.setMaps(&imageMaps);
 	resetActiveExperienceMode();
+}
+
+void ofApp::onSpawnConfigActivate(const std::string & maskId, const std::string & configId) {
+	const auto cfg = spawnConfigManager_.getConfig(maskId, configId);
+	if(!cfg) {
+		ofLogWarning("ofApp") << "Spawn config activate: not found (mask=" << maskId << " config=" << configId << ")";
+		return;
+	}
+
+	if(!imageMaps.hasDerivedMaps()) {
+		ofLogWarning("ofApp") << "Spawn config activate: derived maps not ready.";
+		return;
+	}
+
+	const ofJson & regions = (*cfg).value("regions", ofJson::array());
+	const bool useDefaultTop = (*cfg).value("useDefaultTopSpawn", false);
+	const int minW = controlRouter.state().waterMinSpawnChannelWidth;
+
+	imageMaps.rebuildSpawnRegions(regions, minW);
+	ofLogNotice("ofApp") << "Spawn config activated: " << (*cfg).value("name", configId)
+	                     << " (" << imageMaps.getCachedSpawnRegions().size() << " regions, useDefaultTop=" << useDefaultTop << ")";
+
+	const auto & cachedRegions = imageMaps.getCachedSpawnRegions();
+	if(cachedRegions.empty() && !useDefaultTop) {
+		particles.clearSpawnRegions();
+	} else {
+		particles.setSpawnRegions(&cachedRegions, useDefaultTop);
+	}
 }
 
 void ofApp::update() {

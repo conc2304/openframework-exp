@@ -96,6 +96,14 @@ public:
 	/// Non-owning pointer; null or empty => spawn anywhere along top (legacy).
 	void setSpawnChannels(const std::vector<SpawnChannel> * channels) { spawnChannelRanges = channels; }
 
+	/// Set custom spawn regions (from an active SpawnConfig). Non-owning pointer; null clears custom regions.
+	/// When useDefaultTopSpawn is true, the top-band channels (spawnChannelRanges) are also included in
+	/// the random pool alongside the custom regions.
+	void setSpawnRegions(const std::vector<CachedSpawnRegion> * regions, bool useDefaultTopSpawn = true);
+
+	/// Clears custom regions and reverts to top-band spawning.
+	void clearSpawnRegions();
+
 	int poolSize() const { return static_cast<int>(particles.size()); }
 	int activeCount() const;
 	/// Mean `life` (elapsed seconds) over active particles; 0 if none.
@@ -109,6 +117,8 @@ private:
 
 	std::vector<Particle> particles;
 	const std::vector<SpawnChannel> * spawnChannelRanges = nullptr;
+	const std::vector<CachedSpawnRegion> * spawnRegions_ = nullptr;
+	bool spawnRegionsUseDefaultTop_ = true;
 	float spawnCredit = 0.f;
 	int spawnCursor = 0;
 	std::uint32_t rngState = 0xC0FFEEu;

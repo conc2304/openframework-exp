@@ -7,6 +7,7 @@
 #include "WebControl/WebControlServer.h"
 #include "Controls/PresetManager.h"
 #include "Core/AppTypes.h"
+#include "SpawnConfig/SpawnConfigManager.h"
 #include "ImageMaps/ImageMapProcessor.h"
 #include "Modes/AntMode.h"
 #include "Modes/FireMode.h"
@@ -49,6 +50,7 @@ private:
 
 	ImageMapProcessor imageMaps;
 	PresetManager presets;
+	SpawnConfigManager spawnConfigManager_;
 	CalibrationMapper calibration;
 	ofFbo finalSceneFbo;
 	ProjectionMapper projectionMapper;
@@ -76,6 +78,9 @@ private:
 
 	int cachedSpawnBandHeight_ = -1;
 	int cachedMinSpawnChannelWidth_ = -1;
+
+	/// Called (main thread) when a spawn config is activated via HTTP.
+	void onSpawnConfigActivate(const std::string & maskId, const std::string & configId);
 
 	struct PerfStats {
 		float updateMs = 0;

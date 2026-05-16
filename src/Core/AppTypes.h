@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 /// Experience modes: distinct visual/simulation "experiences" that share the same environment (mask, calibration).
 enum class ExperienceMode {
@@ -36,6 +37,31 @@ inline ExperienceMode cycleExperienceMode(ExperienceMode mode) {
 struct SpawnChannel {
 	int xStart = 0;
 	int xEnd = 0;
+};
+
+/// Rectangular region in simulation space (640×360) used as a bounded search window
+/// for discovering valid grout spawn channels.
+struct SpawnRegion {
+	std::string id;
+	float x = 0.f;
+	float y = 0.f;
+	float width = 0.f;
+	float height = 0.f;
+	bool enabled = true;
+};
+
+/// Named spawn configuration: optional default top band plus arbitrary rectangular search regions.
+struct SpawnConfig {
+	std::string id;
+	std::string name;
+	bool useDefaultTopSpawn = true;
+	std::vector<SpawnRegion> regions;
+};
+
+/// Runtime cache: a region paired with the grout channels discovered inside it.
+struct CachedSpawnRegion {
+	SpawnRegion region;
+	std::vector<SpawnChannel> channels;
 };
 
 /// Shared enums and lightweight types used across modules.

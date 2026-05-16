@@ -15,12 +15,14 @@ struct mg_context;
 
 class ProjectionMapper;
 class PresetManager;
+class SpawnConfigManager;
 
 /// Embedded HTTP (static `bin/data/web`) + WebSocket control server.
 /// CivetWeb callbacks only enqueue work; `update()` runs on the openFrameworks main thread.
 class WebControlServer {
 public:
-	void setup(ControlRouter * router, ProjectionMapper * projectionMapper, PresetManager * presetManager, int port = 8080);
+	void setup(ControlRouter * router, ProjectionMapper * projectionMapper, PresetManager * presetManager,
+	           SpawnConfigManager * spawnConfigManager, int port = 8080);
 	void update();
 	void shutdown();
 
@@ -32,6 +34,11 @@ public:
 	void setOnSimulationReset(std::function<void()> cb) { onSimulationReset_ = std::move(cb); }
 	/// Callback receives the absolute path of the newly active mask.
 	void setOnMaskReload(std::function<void(const std::string &)> cb) { onMaskReload_ = std::move(cb); }
+
+	/// Callback receives (maskId, configId) when a spawn config is activated via HTTP.
+	void setOnSpawnConfigActivate(std::function<void(const std::string &, const std::string &)> cb) {
+		onSpawnConfigActivate_ = std::move(cb);
+	}
 
 	/// Returns localhost WebSocket URL.
 	std::string getLocalhostWsUrl() const;
@@ -52,6 +59,7 @@ public:
 	int onMaskUpload(struct mg_connection * conn);
 	int onMaskImage(struct mg_connection * conn);
 	int onMaskLibraryApi(struct mg_connection * conn);
+	int onSpawnConfigsApi(struct mg_connection * conn);
 	int onOptionsRequest(struct mg_connection * conn);
 	int onNotFound(struct mg_connection * conn);
 
@@ -99,6 +107,7 @@ private:
 	ControlRouter * router_ = nullptr;
 	ProjectionMapper * projectionMapper_ = nullptr;
 	PresetManager * presetManager_ = nullptr;
+	SpawnConfigManager * spawnConfigManager_ = nullptr;
 	int port_ = 8080;
 	std::vector<WebParamBinding> bindings_;
 
@@ -110,6 +119,7 @@ private:
 	std::atomic<int> maskVersion_ {0};
 	std::function<void()> onSimulationReset_;
 	std::function<void(const std::string &)> onMaskReload_;
+	std::function<void(const std::string &, const std::string &)> onSpawnConfigActivate_;
 
 	// Tracks which mask is currently active (ID: "default" or filename in user-masks/).
 	std::string activeMaskId_ = "default";
@@ -132,4 +142,10 @@ private:
 	bool pendingMaskReload_ = false;
 	std::string pendingMaskPath_;
 	std::string uploadedMaskPath_;  // full path of last successful upload (any extension)
+
+	// Spawn config activation queued from HTTP thread to main thread
+	mutable std::mutex spawnActivateMutex_;
+	bool pendingSpawnActivate_ = false;
+	std::string pendingSpawnMaskId_;
+	std::string pendingSpawnConfigId_;
 };

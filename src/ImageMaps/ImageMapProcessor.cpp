@@ -341,6 +341,102 @@ void ImageMapProcessor::rebuildSpawnChannels(int bandHeightSim, int minChannelWi
 	}
 }
 
+void ImageMapProcessor::rebuildSpawnRegions(const ofJson & regions, int minChannelWidthSim) {
+	cachedSpawnRegions_.clear();
+	hasActiveConfig_ = true;
+
+	if(!derivedReady || !groutMask.isAllocated()) {
+		return;
+	}
+
+	if(!regions.is_array()) {
+		return;
+	}
+
+	const int minW = std::max(1, minChannelWidthSim);
+	for(const auto & rj : regions) {
+		if(!rj.value("enabled", true)) {
+			continue;
+		}
+		SpawnRegion region;
+		region.id     = rj.value("id", "");
+		region.x      = rj.value("x", 0.f);
+		region.y      = rj.value("y", 0.f);
+		region.width  = rj.value("width", 0.f);
+		region.height = rj.value("height", 0.f);
+		region.enabled = true;
+		auto channels = scanRegionForChannels(region, minW);
+		cachedSpawnRegions_.push_back(CachedSpawnRegion{region, std::move(channels)});
+	}
+}
+
+void ImageMapProcessor::clearActiveSpawnConfig() {
+	cachedSpawnRegions_.clear();
+	hasActiveConfig_ = false;
+}
+
+std::vector<SpawnChannel> ImageMapProcessor::scanRegionForChannels(const SpawnRegion & region, int minChannelWidthSim) const {
+	const ofPixels & gp = groutMask.getPixels();
+	const int mw = static_cast<int>(gp.getWidth());
+	const int mh = static_cast<int>(gp.getHeight());
+	if(mw <= 0 || mh <= 0) {
+		return {};
+	}
+
+	const int simW = AppConfig::SIM_WIDTH;
+	const int simH = AppConfig::SIM_HEIGHT;
+	const float simWf = static_cast<float>(simW);
+	const float simHf = static_cast<float>(simH);
+
+	// Clamp region to sim bounds (float coords → int)
+	const int rx  = std::max(0, static_cast<int>(region.x));
+	const int ry  = std::max(0, static_cast<int>(region.y));
+	const int rx2 = std::min(simW - 1, static_cast<int>(region.x + region.width) - 1);
+	const int ry2 = std::min(simH - 1, static_cast<int>(region.y + region.height) - 1);
+
+	if(rx > rx2 || ry > ry2) {
+		return {};
+	}
+
+	auto simToMap = [&](int sx, int sy, int & outX, int & outY) {
+		const float u = static_cast<float>(sx) / simWf * static_cast<float>(mw);
+		const float v = static_cast<float>(sy) / simHf * static_cast<float>(mh);
+		outX = clampi(static_cast<int>(u), 0, mw - 1);
+		outY = clampi(static_cast<int>(v), 0, mh - 1);
+	};
+
+	const int regionW = rx2 - rx + 1;
+	std::vector<uint8_t> colValid(static_cast<std::size_t>(regionW), 0);
+
+	for(int sx = rx; sx <= rx2; ++sx) {
+		for(int sy = ry; sy <= ry2; ++sy) {
+			int ix = 0, iy = 0;
+			simToMap(sx, sy, ix, iy);
+			if(gp.getColor(ix, iy).r >= 128) {
+				colValid[static_cast<std::size_t>(sx - rx)] = 1;
+				break;
+			}
+		}
+	}
+
+	std::vector<SpawnChannel> channels;
+	int runStart = -1;
+	for(int sx = rx; sx <= rx2 + 1; ++sx) {
+		const bool on = (sx <= rx2) && colValid[static_cast<std::size_t>(sx - rx)];
+		if(on && runStart < 0) {
+			runStart = sx;
+		} else if(!on && runStart >= 0) {
+			const int x1 = sx - 1;
+			const int width = x1 - runStart + 1;
+			if(width >= minChannelWidthSim) {
+				channels.push_back(SpawnChannel{runStart, x1});
+			}
+			runStart = -1;
+		}
+	}
+	return channels;
+}
+
 bool ImageMapProcessor::canDrawDebugMap(AppTypes::MapDebugView mode) const {
 	if(mode == AppTypes::MapDebugView::Wetness) {
 		return false;

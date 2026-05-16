@@ -2,6 +2,7 @@
 #include "Controls/ControlRouter.h"
 #include "Controls/PresetManager.h"
 #include "ProjectionMapper.h"
+#include "SpawnConfig/SpawnConfigManager.h"
 #include "glm/glm.hpp"
 
 #include <algorithm>
@@ -87,6 +88,10 @@ int httpMaskLibrary(struct mg_connection * conn, void * cbdata) {
 	return static_cast<WebControlServer *>(cbdata)->onMaskLibraryApi(conn);
 }
 
+int httpSpawnConfigs(struct mg_connection * conn, void * cbdata) {
+	return static_cast<WebControlServer *>(cbdata)->onSpawnConfigsApi(conn);
+}
+
 int httpNotFound(struct mg_connection * conn, void * cbdata) {
 	return static_cast<WebControlServer *>(cbdata)->onNotFound(conn);
 }
@@ -110,13 +115,15 @@ void sendJsonResponse(struct mg_connection * conn, int status, const std::string
 
 } // namespace
 
-void WebControlServer::setup(ControlRouter * router, ProjectionMapper * projectionMapper, PresetManager * presetManager, int port) {
+void WebControlServer::setup(ControlRouter * router, ProjectionMapper * projectionMapper, PresetManager * presetManager,
+                             SpawnConfigManager * spawnConfigManager, int port) {
 	if(ctx_ != nullptr) {
 		return;
 	}
 	router_ = router;
 	projectionMapper_ = projectionMapper;
 	presetManager_ = presetManager;
+	spawnConfigManager_ = spawnConfigManager;
 	port_ = port;
 	if(!router_) {
 		ofLogError("WebControlServer") << "setup: ControlRouter is null";
@@ -166,6 +173,7 @@ void WebControlServer::setup(ControlRouter * router, ProjectionMapper * projecti
 	mg_set_request_handler(ctx_, "/api/mask/current.png", httpMaskImage, this);
 	mg_set_request_handler(ctx_, "/api/masks", httpMaskLibrary, this);
 	mg_set_request_handler(ctx_, "/api/masks/**", httpMaskLibrary, this);
+	mg_set_request_handler(ctx_, "/api/spawn-configs/**", httpSpawnConfigs, this);
 	mg_set_request_handler(ctx_, "**", httpNotFound, this);
 
 	ofLogWarning("WebControlServer") << "HTTP + WS ready (this machine): http://127.0.0.1:" << port_
@@ -224,6 +232,22 @@ void WebControlServer::update() {
 			pendingMaskReload_ = false;
 		}
 	}
+	// Process pending spawn config activation (queued from HTTP worker thread)
+	std::string spawnMaskId, spawnConfigId;
+	bool doSpawnActivate = false;
+	{
+		std::lock_guard<std::mutex> lock(spawnActivateMutex_);
+		if(pendingSpawnActivate_) {
+			doSpawnActivate = true;
+			spawnMaskId = pendingSpawnMaskId_;
+			spawnConfigId = pendingSpawnConfigId_;
+			pendingSpawnActivate_ = false;
+		}
+	}
+	if(doSpawnActivate && onSpawnConfigActivate_) {
+		onSpawnConfigActivate_(spawnMaskId, spawnConfigId);
+	}
+
 	if(doReload) {
 		if(onMaskReload_) {
 			onMaskReload_(maskPath);  // empty path = revert to default
@@ -1301,6 +1325,119 @@ int WebControlServer::onMaskImage(struct mg_connection * conn) {
 	addCorsHeaders(conn);
 	mg_response_header_send(conn);
 	mg_write(conn, fileBuf.getData(), static_cast<int>(fileBuf.size()));
+	return 1;
+}
+
+// ---------------------------------------------------------------------------
+// Spawn Config API
+// Routes: /api/spawn-configs/{maskId}          GET list, POST save
+//         /api/spawn-configs/{maskId}/{configId}          DELETE
+//         /api/spawn-configs/{maskId}/{configId}/activate POST
+// ---------------------------------------------------------------------------
+int WebControlServer::onSpawnConfigsApi(struct mg_connection * conn) {
+	const auto * ri = mg_get_request_info(conn);
+	if(!ri || !ri->local_uri) return 0;
+
+	const std::string method = ri->request_method;
+	if(method == "OPTIONS") return onOptionsRequest(conn);
+
+	if(!spawnConfigManager_) {
+		sendJsonResponse(conn, 503, R"({"error":"Spawn config manager not available"})");
+		return 1;
+	}
+
+	// Strip "/api/spawn-configs/" prefix → "{maskId}" | "{maskId}/{configId}" | "{maskId}/{configId}/activate"
+	const std::string prefix = "/api/spawn-configs/";
+	std::string rest;
+	{
+		const std::string uri = ri->local_uri;
+		rest = uri.size() > prefix.size() ? uri.substr(prefix.size()) : "";
+	}
+
+	// Extract maskId (first path segment)
+	const auto slash1 = rest.find('/');
+	const std::string maskId = slash1 == std::string::npos ? rest : rest.substr(0, slash1);
+	if(maskId.empty()) {
+		sendJsonResponse(conn, 400, R"({"error":"maskId required"})");
+		return 1;
+	}
+
+	const std::string afterMask = slash1 == std::string::npos ? "" : rest.substr(slash1 + 1);
+
+	// GET /api/spawn-configs/{maskId} — return raw JSON array from disk
+	if(afterMask.empty() && method == "GET") {
+		const ofJson configs = spawnConfigManager_->loadConfigs(maskId);
+		sendJsonResponse(conn, 200, configs.dump());
+		return 1;
+	}
+
+	// POST /api/spawn-configs/{maskId} — upsert config, return saved config
+	if(afterMask.empty() && method == "POST") {
+		std::string body;
+		{
+			char chunk[4096];
+			int n;
+			while((n = mg_read(conn, chunk, sizeof(chunk))) > 0) {
+				body.append(chunk, static_cast<std::size_t>(n));
+				if(body.size() > 256 * 1024) {
+					sendJsonResponse(conn, 413, R"({"error":"Body too large"})");
+					return 1;
+				}
+			}
+		}
+		ofJson incoming;
+		try {
+			incoming = ofJson::parse(body);
+		} catch(...) {
+			sendJsonResponse(conn, 400, R"({"error":"Invalid JSON"})");
+			return 1;
+		}
+		const ofJson saved = spawnConfigManager_->saveConfig(maskId, incoming);
+		if(saved.is_null()) {
+			sendJsonResponse(conn, 500, R"({"error":"Failed to save config"})");
+			return 1;
+		}
+		sendJsonResponse(conn, 200, saved.dump());
+		return 1;
+	}
+
+	// Routes with configId: {configId} or {configId}/activate
+	const auto slash2 = afterMask.find('/');
+	const std::string configId = slash2 == std::string::npos ? afterMask : afterMask.substr(0, slash2);
+	const std::string action   = slash2 == std::string::npos ? "" : afterMask.substr(slash2 + 1);
+
+	if(configId.empty()) {
+		sendJsonResponse(conn, 400, R"({"error":"configId required"})");
+		return 1;
+	}
+
+	// POST /api/spawn-configs/{maskId}/{configId}/activate
+	if(action == "activate" && method == "POST") {
+		const auto cfg = spawnConfigManager_->getConfig(maskId, configId);
+		if(!cfg) {
+			sendJsonResponse(conn, 404, R"({"error":"not found"})");
+			return 1;
+		}
+		{
+			std::lock_guard<std::mutex> lock(spawnActivateMutex_);
+			pendingSpawnActivate_ = true;
+			pendingSpawnMaskId_ = maskId;
+			pendingSpawnConfigId_ = configId;
+		}
+		sendJsonResponse(conn, 200, R"({"ok":true})");
+		return 1;
+	}
+
+	// DELETE /api/spawn-configs/{maskId}/{configId} — 204 No Content
+	if(action.empty() && method == "DELETE") {
+		spawnConfigManager_->deleteConfig(maskId, configId);
+		mg_response_header_start(conn, 204);
+		addCorsHeaders(conn);
+		mg_response_header_send(conn);
+		return 1;
+	}
+
+	mg_send_http_error(conn, 405, "Method Not Allowed");
 	return 1;
 }
 

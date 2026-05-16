@@ -260,6 +260,16 @@ int ParticleSystem::acquireInactiveIndex() {
 	return -1;
 }
 
+void ParticleSystem::setSpawnRegions(const std::vector<CachedSpawnRegion> * regions, bool useDefaultTopSpawn) {
+	spawnRegions_ = regions;
+	spawnRegionsUseDefaultTop_ = useDefaultTopSpawn;
+}
+
+void ParticleSystem::clearSpawnRegions() {
+	spawnRegions_ = nullptr;
+	spawnRegionsUseDefaultTop_ = true;
+}
+
 void ParticleSystem::spawnOne(const ParticleTunables & tunables) {
 	const int idx = acquireInactiveIndex();
 	if(idx < 0) {
@@ -271,31 +281,57 @@ void ParticleSystem::spawnOne(const ParticleTunables & tunables) {
 	const float simW = static_cast<float>(AppConfig::SIM_WIDTH);
 	const float x0 = margin;
 	const float x1 = simW - margin;
-	const float spawnY0 = 0.f;
-	const float spawnY1 = std::min(10.f, static_cast<float>(AppConfig::SIM_HEIGHT) * 0.06f);
+	const float defaultSpawnY0 = 0.f;
+	const float defaultSpawnY1 = std::min(10.f, static_cast<float>(AppConfig::SIM_HEIGHT) * 0.06f);
 
 	float spawnX = rngRange(rngState, x0, x1);
-	if(spawnChannelRanges && !spawnChannelRanges->empty()) {
+	float spawnY0 = defaultSpawnY0;
+	float spawnY1 = defaultSpawnY1;
+	bool useTopBand = true;
+
+	const bool hasRegions = spawnRegions_ && !spawnRegions_->empty();
+	if(hasRegions) {
+		const auto & regs = *spawnRegions_;
+		const int nRegions = static_cast<int>(regs.size());
+		const int nSlots = nRegions + (spawnRegionsUseDefaultTop_ ? 1 : 0);
+		int slot = static_cast<int>(rngU01(rngState) * static_cast<float>(nSlots));
+		if(slot >= nSlots) slot = nSlots - 1;
+
+		if(slot < nRegions) {
+			useTopBand = false;
+			const CachedSpawnRegion & csr = regs[static_cast<std::size_t>(slot)];
+			if(!csr.channels.empty()) {
+				const int nc = static_cast<int>(csr.channels.size());
+				int pick = static_cast<int>(rngU01(rngState) * static_cast<float>(nc));
+				if(pick >= nc) pick = nc - 1;
+				const SpawnChannel & ch = csr.channels[static_cast<std::size_t>(pick)];
+				spawnX = static_cast<float>(ch.xStart) + rngU01(rngState) * static_cast<float>(ch.xEnd - ch.xStart);
+			} else {
+				spawnX = csr.region.x + rngU01(rngState) * csr.region.width;
+			}
+			const float regionJitterY = std::min(10.f, csr.region.height * 0.15f);
+			spawnY0 = csr.region.y;
+			spawnY1 = csr.region.y + regionJitterY;
+		}
+		// else: top-band slot selected — useTopBand stays true
+	}
+
+	if(useTopBand && spawnChannelRanges && !spawnChannelRanges->empty()) {
 		const auto & chs = *spawnChannelRanges;
 		const int n = static_cast<int>(chs.size());
 		int pick = static_cast<int>(rngU01(rngState) * static_cast<float>(n));
-		if(pick >= n) {
-			pick = n - 1;
-		}
+		if(pick >= n) pick = n - 1;
 		const SpawnChannel & ch = chs[static_cast<std::size_t>(pick)];
-		const float lo = static_cast<float>(ch.xStart);
-		const float hi = static_cast<float>(ch.xEnd);
-		spawnX = lo + rngU01(rngState) * (hi - lo);
-		const float jit = std::max(0.f, tunables.spawnJitter);
-		if(jit > 0.f) {
-			spawnX += rngRange(rngState, -jit, jit);
-		}
-		if(spawnX < x0) {
-			spawnX = x0;
-		} else if(spawnX > x1) {
-			spawnX = x1;
-		}
+		spawnX = static_cast<float>(ch.xStart) + rngU01(rngState) * static_cast<float>(ch.xEnd - ch.xStart);
+		spawnY0 = defaultSpawnY0;
+		spawnY1 = defaultSpawnY1;
 	}
+
+	const float jit = std::max(0.f, tunables.spawnJitter);
+	if(jit > 0.f) {
+		spawnX += rngRange(rngState, -jit, jit);
+	}
+	spawnX = glm::clamp(spawnX, x0, x1);
 
 	p.active = true;
 	p.position = {spawnX, rngRange(rngState, spawnY0, spawnY1)};

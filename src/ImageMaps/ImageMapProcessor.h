@@ -35,6 +35,18 @@ public:
 
 	const std::vector<SpawnChannel> & getSpawnChannels() const { return spawnChannels; }
 
+	/// Scans each enabled region in the JSON regions array for valid grout channels and caches the result.
+	/// `regions` is the raw "regions" array from a SpawnConfig JSON object.
+	/// Call after processDerivedMaps() when a config is activated or a mask reloads.
+	void rebuildSpawnRegions(const ofJson & regions, int minChannelWidthSim);
+
+	/// Returns cached results from the last rebuildSpawnRegions() call (empty if none active).
+	const std::vector<CachedSpawnRegion> & getCachedSpawnRegions() const { return cachedSpawnRegions_; }
+	bool hasActiveSpawnConfig() const { return hasActiveConfig_; }
+
+	/// Clears any active custom spawn config (reverts to top-band only).
+	void clearActiveSpawnConfig();
+
 	bool canDrawDebugMap(AppTypes::MapDebugView mode) const;
 
 	/// Screen rectangle used to draw the mask for this viewport and fit (same math as drawFit).
@@ -48,6 +60,9 @@ private:
 	bool tryLoad(const std::string & dataRelativePath);
 	bool tryLoadAbs(const std::string & absPath);
 	void clearDerivedMaps();
+
+	/// Scans the grout mask within `region` bounds and returns valid horizontal channels.
+	std::vector<SpawnChannel> scanRegionForChannels(const SpawnRegion & region, int minChannelWidthSim) const;
 
 	ofImage mask;
 	bool loaded = false;
@@ -68,4 +83,7 @@ private:
 	std::vector<float> blurPong;
 
 	std::vector<SpawnChannel> spawnChannels;
+
+	std::vector<CachedSpawnRegion> cachedSpawnRegions_;
+	bool hasActiveConfig_ = false;
 };
