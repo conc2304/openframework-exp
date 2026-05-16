@@ -8,6 +8,10 @@
 #include <cstdint>
 #include <vector>
 
+// Forward-declared to avoid circular include; full type in ParticleColorSystem.h
+class ParticleColorSystem;
+struct ParticleColorTunables;
+
 /// Visual only; simulation unchanged. When `renderHighlights` is false, draw is a no-op.
 struct ParticleDrawStyle {
 	bool renderHighlights = true;
@@ -18,11 +22,16 @@ struct ParticleDrawStyle {
 	/// Carrier highlights use additive blend (water polish).
 	bool additiveBlend = true;
 	/// Linear RGB tint (0–1) multiplied into highlight color.
+	/// Ignored when colorSystem is non-null and colorTunables->enabled == true.
 	float tintR = 0.45f;
 	float tintG = 0.82f;
 	float tintB = 0.95f;
 	/// Scales RGB (global brightness / polish).
 	float brightnessMul = 1.f;
+
+	/// Optional dynamic color pipeline. Both must be non-null and enabled to activate.
+	const ParticleColorSystem * colorSystem = nullptr;
+	const ParticleColorTunables * colorTunables = nullptr;
 };
 
 /// Optional grayscale collision mask + float RG boundary normals (same pixel grid as mask).
@@ -90,7 +99,9 @@ public:
 		WetnessBuffer * wetness = nullptr,
 		const WetnessSimParams * wetnessParams = nullptr,
 		WaterField * water = nullptr,
-		const WaterFieldParams * waterParams = nullptr);
+		const WaterFieldParams * waterParams = nullptr,
+		const ParticleColorTunables * colorTunables = nullptr,
+		const ParticleColorSystem * colorSystem = nullptr);
 	void draw(const ofRectangle & imageRectOnScreen, const ParticleDrawStyle & style) const;
 
 	/// Non-owning pointer; null or empty => spawn anywhere along top (legacy).
@@ -113,7 +124,7 @@ public:
 
 private:
 	int acquireInactiveIndex();
-	void spawnOne(const ParticleTunables & tunables);
+	void spawnOne(const ParticleTunables & tunables, const ParticleColorTunables * colorTunables);
 
 	std::vector<Particle> particles;
 	const std::vector<SpawnChannel> * spawnChannelRanges = nullptr;

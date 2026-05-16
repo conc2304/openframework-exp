@@ -2,6 +2,7 @@
 #include "Core/AppConfig.h"
 #include "Core/SimScreenCoords.h"
 #include "ImageMaps/ImageMapProcessor.h"
+#include "glm/glm.hpp"
 #include "ofGraphics.h"
 #include <algorithm>
 #include <cmath>
@@ -283,12 +284,17 @@ void FireMode::drawWithGain(const glm::vec4 & fittedRect, float brightnessGain) 
 		const float rad = baseR * (0.65f + 0.55f * lifeFade) * fk;
 
 		const unsigned char a0 = static_cast<unsigned char>(std::lround(clampf(220.f * lifeFade * g * fk, 0.f, 255.f)));
-		ofSetColor(255, 210, 80, a0);
+		ofSetColor(
+		    static_cast<int>(std::lround(clampf(params_.glowR * 255.f, 0.f, 255.f))),
+		    static_cast<int>(std::lround(clampf(params_.glowG * 255.f, 0.f, 255.f))),
+		    static_cast<int>(std::lround(clampf(params_.glowB * 255.f, 0.f, 255.f))),
+		    a0);
 		ofDrawCircle(p.x, p.y, rad * 1.8f);
 		const unsigned char a1 = static_cast<unsigned char>(std::lround(clampf(255.f * lifeFade * g, 0.f, 255.f)));
-		const int rr = static_cast<int>(std::lround(255.f * (0.75f + 0.25f * (1.f - t))));
-		const int gg = static_cast<int>(std::lround(120.f + 130.f * t));
-		const int bb = static_cast<int>(std::lround(40.f + 40.f * t));
+		// Lerp from hot color (t=0) toward a cooled version (t=1): R decays to 75%, G/B grow.
+		const int rr = static_cast<int>(std::lround(clampf(glm::mix(params_.coreR, params_.coreR * 0.75f, t) * 255.f, 0.f, 255.f)));
+		const int gg = static_cast<int>(std::lround(clampf(glm::mix(params_.coreG, std::min(1.f, params_.coreG * 2.08f), t) * 255.f, 0.f, 255.f)));
+		const int bb = static_cast<int>(std::lround(clampf(glm::mix(params_.coreB, std::min(1.f, params_.coreB * 2.00f), t) * 255.f, 0.f, 255.f)));
 		ofSetColor(rr, gg, bb, a1);
 		ofDrawCircle(p.x, p.y, rad);
 	}

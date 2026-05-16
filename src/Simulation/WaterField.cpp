@@ -4,6 +4,8 @@
 
 namespace {
 
+static constexpr glm::vec3 kDefaultCyan {70.f / 255.f, 190.f / 255.f, 1.f};
+
 inline int clampi(int v, int lo, int hi) {
 	return v < lo ? lo : (v > hi ? hi : v);
 }
@@ -39,6 +41,8 @@ void WaterField::setup(int simWidth, int simHeight, int downsample) {
 	scratch.assign(n, 0.f);
 	passable.assign(n, 1);
 	uploadRgba.resize(n * 4);
+	colorCells.assign(n, kDefaultCyan);
+	colorScratch.assign(n, glm::vec3(0.f));
 	tex.clear();
 	texAllocated = false;
 	dirty = true;
@@ -60,6 +64,7 @@ void WaterField::clear() {
 		return;
 	}
 	std::fill(amount.begin(), amount.end(), 0.f);
+	std::fill(colorCells.begin(), colorCells.end(), kDefaultCyan);
 	dirty = true;
 	lastPeak = 0.f;
 	lastMax = 0.f;
@@ -231,7 +236,7 @@ void WaterField::clampMax(const WaterFieldParams & params) {
 	}
 }
 
-void WaterField::advance(float dt, const WaterFieldParams & params) {
+void WaterField::advance(float dt, const WaterFieldParams & params, const WetnessSimParams & wetParams) {
 	if(!isAllocated() || dt <= 0.f) {
 		return;
 	}
@@ -254,6 +259,35 @@ void WaterField::advance(float dt, const WaterFieldParams & params) {
 	lateralDiffuse(dt, params);
 	clampMax(params);
 	displayNormInv = 1.f / std::max(1e-4f, params.waterMax);
+
+	if(wetParams.wetnessColorEnabled) {
+		const float colorDecayPow = std::pow(std::max(1e-6f, wetParams.wetnessColorDecayRate), dt * 60.f);
+		for(glm::vec3 & c: colorCells) {
+			c *= colorDecayPow;
+		}
+		const float cdiff = std::max(0.f, wetParams.wetnessColorDiffusion);
+		if(cdiff > 0.f) {
+			colorScratch = colorCells;
+			const float calpha = clampf(cdiff * dt * 8.f, 0.f, 0.45f);
+			for(int y = 0; y < cellH; ++y) {
+				for(int x = 0; x < cellW; ++x) {
+					const std::size_t idx = static_cast<std::size_t>(y * cellW + x);
+					if(!passable[idx]) { continue; }
+					const glm::vec3 c = colorScratch[idx];
+					glm::vec3 sum(0.f);
+					int cnt = 0;
+					if(x > 0) { sum += colorScratch[idx - 1]; ++cnt; }
+					if(x + 1 < cellW) { sum += colorScratch[idx + 1]; ++cnt; }
+					if(y > 0) { sum += colorScratch[idx - static_cast<std::size_t>(cellW)]; ++cnt; }
+					if(y + 1 < cellH) { sum += colorScratch[idx + static_cast<std::size_t>(cellW)]; ++cnt; }
+					if(cnt > 0) {
+						colorCells[idx] = (1.f - calpha) * c + calpha * (sum / static_cast<float>(cnt));
+					}
+				}
+			}
+		}
+	}
+
 	dirty = true;
 }
 
@@ -268,7 +302,7 @@ void WaterField::markPeakFromScan() {
 	lastPeak = std::max(mx, lastPeak * 0.9985f);
 }
 
-void WaterField::syncTextureIfDirty(const WaterFieldParams & renderParams) {
+void WaterField::syncTextureIfDirty(const WaterFieldParams & renderParams, const WetnessSimParams & wetParams) {
 	if(!isAllocated()) {
 		return;
 	}
@@ -287,6 +321,10 @@ void WaterField::syncTextureIfDirty(const WaterFieldParams & renderParams) {
 	const float alphaCurve = std::max(0.35f, renderParams.waterStreamAlphaCurve);
 	const glm::vec3 & cDeep = renderParams.waterColorDeep;
 	const glm::vec3 & cHi = renderParams.waterColorBright;
+	const bool colorOn = wetParams.wetnessColorEnabled;
+	const float bLimit = colorOn ? std::max(0.f, wetParams.wetnessColorBrightnessLimit) : 1.f;
+	const float strength = colorOn ? clampf(wetParams.wetnessColorStrength, 0.f, 4.f) : 1.f;
+	const float sat = colorOn ? clampf(wetParams.wetnessColorSaturation, 0.f, 2.f) : 1.f;
 
 	const std::size_t n = amount.size();
 	for(std::size_t i = 0; i < n; ++i) {
@@ -298,7 +336,17 @@ void WaterField::syncTextureIfDirty(const WaterFieldParams & renderParams) {
 		const float alphaNorm = sOp * (0.18f + 0.82f * sVis);
 		const float aByte = 255.f * op * alphaNorm;
 		const unsigned char A = static_cast<unsigned char>(std::lround(clampf(aByte, 0.f, 255.f)));
-		const glm::vec3 rgbLin = glm::mix(cDeep, cHi, sVis) * br * brightMul;
+		glm::vec3 rgbLin;
+		if(colorOn) {
+			glm::vec3 tint = colorCells[i];
+			const float lum = 0.299f * tint.r + 0.587f * tint.g + 0.114f * tint.b;
+			tint = glm::mix(glm::vec3(lum), tint, sat);
+			tint = glm::clamp(tint, glm::vec3(0.f), glm::vec3(bLimit));
+			// Replace cDeep/cHi palette: dark shade for streams, full tint for pools.
+			rgbLin = glm::mix(tint * 0.25f, tint, sVis) * br * brightMul * strength;
+		} else {
+			rgbLin = glm::mix(cDeep, cHi, sVis) * br * brightMul;
+		}
 		const unsigned char Rc = static_cast<unsigned char>(std::lround(clampf(rgbLin.r * 255.f, 0.f, 255.f)));
 		const unsigned char G = static_cast<unsigned char>(std::lround(clampf(rgbLin.g * 255.f, 0.f, 255.f)));
 		const unsigned char B = static_cast<unsigned char>(std::lround(clampf(rgbLin.b * 255.f, 0.f, 255.f)));
@@ -313,7 +361,8 @@ void WaterField::syncTextureIfDirty(const WaterFieldParams & renderParams) {
 	tex.loadData(px);
 }
 
-void WaterField::depositAtSim(float simX, float simY, float deposit, const WaterFieldParams & params) {
+void WaterField::depositAtSim(float simX, float simY, float deposit, const WaterFieldParams & params,
+	const glm::vec3 & color, const WetnessSimParams & wetParams) {
 	if(!isAllocated() || deposit <= 0.f) {
 		return;
 	}
@@ -353,6 +402,9 @@ void WaterField::depositAtSim(float simX, float simY, float deposit, const Water
 	if(wSum < 1e-8f) {
 		return;
 	}
+	const bool colorOn = wetParams.wetnessColorEnabled
+		&& wetParams.wetnessColorBlendMode != static_cast<int>(WetnessColorBlendMode::Off);
+	const auto blendMode = static_cast<WetnessColorBlendMode>(wetParams.wetnessColorBlendMode);
 	for(int iy = j0; iy <= j1; ++iy) {
 		for(int ix = i0; ix <= i1; ++ix) {
 			const int j = idx2d(cellW, ix, iy);
@@ -372,8 +424,29 @@ void WaterField::depositAtSim(float simX, float simY, float deposit, const Water
 			if(w < 1e-6f) {
 				continue;
 			}
-			float & c = amount[static_cast<std::size_t>(j)];
+			const std::size_t si = static_cast<std::size_t>(j);
+			float & c = amount[si];
+			const float before = c;
 			c = std::min(cap, c + deposit * (w / wSum));
+			if(colorOn) {
+				glm::vec3 & dst = colorCells[si];
+				switch(blendMode) {
+				case WetnessColorBlendMode::WeightedAverage: {
+					const float added = c - before;
+					const float blend = added / (c + 1e-4f);
+					dst = glm::mix(dst, color, blend);
+					break;
+				}
+				case WetnessColorBlendMode::NewestWins:
+					dst = glm::mix(dst, color, 0.85f);
+					break;
+				case WetnessColorBlendMode::AdditiveCapped:
+					dst = glm::clamp(dst + color * deposit * 0.2f, glm::vec3(0.f), glm::vec3(1.f));
+					break;
+				default:
+					break;
+				}
+			}
 		}
 	}
 	dirty = true;
@@ -384,7 +457,9 @@ void WaterField::depositSegmentSim(const glm::vec2 & prevSim,
 	float speed,
 	float energy,
 	float poolBlend,
-	const WaterFieldParams & params) {
+	const WaterFieldParams & params,
+	const glm::vec3 & color,
+	const WetnessSimParams & wetParams) {
 	if(!isAllocated()) {
 		return;
 	}
@@ -405,7 +480,7 @@ void WaterField::depositSegmentSim(const glm::vec2 & prevSim,
 	for(int s = 0; s < samples; ++s) {
 		const float t = samples > 1 ? static_cast<float>(s) / static_cast<float>(samples - 1) : 0.f;
 		const glm::vec2 p = glm::mix(prevSim, curSim, t);
-		depositAtSim(p.x, p.y, base * invS, params);
+		depositAtSim(p.x, p.y, base * invS, params, color, wetParams);
 	}
 }
 

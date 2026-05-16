@@ -2,6 +2,7 @@
 
 #include "glm/glm.hpp"
 #include "ofMain.h"
+#include "WetnessBuffer.h"
 #include <vector>
 
 /// Tunables for the shared water body (pools and streams on a coarse grid).
@@ -50,17 +51,20 @@ public:
 
 	/// Gravitational + lateral transport; run after particles deposit. `updatePassableFromCollision`
 	/// should run earlier the same frame (before deposition) when a collision map exists.
-	void advance(float dt, const WaterFieldParams & params);
+	void advance(float dt, const WaterFieldParams & params, const WetnessSimParams & wetParams);
 
-	void syncTextureIfDirty(const WaterFieldParams & renderParams);
+	void syncTextureIfDirty(const WaterFieldParams & renderParams, const WetnessSimParams & wetParams);
 
-	void depositAtSim(float simX, float simY, float amount, const WaterFieldParams & params);
+	void depositAtSim(float simX, float simY, float deposit, const WaterFieldParams & params,
+		const glm::vec3 & color, const WetnessSimParams & wetParams);
 	void depositSegmentSim(const glm::vec2 & prevSim,
 		const glm::vec2 & curSim,
 		float speed,
 		float energy,
 		float poolBlend,
-		const WaterFieldParams & params);
+		const WaterFieldParams & params,
+		const glm::vec3 & color,
+		const WetnessSimParams & wetParams);
 
 	bool isAllocated() const { return cellW > 0 && cellH > 0 && !amount.empty(); }
 	int bufferWidth() const { return cellW; }
@@ -80,6 +84,8 @@ private:
 	std::vector<float> amount;
 	std::vector<float> flowDelta;
 	std::vector<float> scratch;
+	std::vector<glm::vec3> colorCells;   ///< Per-cell RGB tint [0..1], initialized to default cyan.
+	std::vector<glm::vec3> colorScratch; ///< Temp buffer for color diffusion pass.
 	std::vector<unsigned char> passable; // 1 = open air, 0 = solid / no storage
 	std::vector<unsigned char> uploadRgba; // 4 * cells
 	ofTexture tex;

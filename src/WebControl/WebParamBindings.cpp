@@ -1,5 +1,6 @@
 #include "WebParamBindings.h"
 #include "Controls/ControlKeys.h"
+#include "Controls/ControlPanel.h"
 #include "Controls/ControlRouter.h"
 #include "Core/AppTypes.h"
 #include "glm/glm.hpp"
@@ -44,7 +45,7 @@ bool webExperienceModeIsValidName(const std::string & name) {
 	return kWebExperienceByName.find(name) != kWebExperienceByName.end();
 }
 
-std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router) {
+std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router, ControlPanel * panel) {
 	std::vector<WebParamBinding> out;
 
 	// ── Helper lambdas to reduce boilerplate ─────────────────────────────────
@@ -312,6 +313,115 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router) {
 	addFloat("water.poolDepositMultiplier", ControlKeys::kWaterPoolDepositMultiplier, "Pool Deposit Multiplier", 1.f, 6.f, 0.05f, "Water / Wetness", {"water"});
 	addFloat("water.poolThreshold", ControlKeys::kWaterPoolThreshold, "Pool Threshold", 8.f, 200.f, 1.f, "Water / Wetness", {"water"});
 
+	// ── Water / Wetness Color ─────────────────────────────────────────────────
+
+	addBool("water.wetnessColor.enabled", ControlKeys::kWaterWetnessColorEnabled, "Trail Color Enabled", "Water / Wetness", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.wetnessColor.enabled"}, {"path", "water.wetnessColor.enabled"}, {"scope", "water"},
+	    {"group", "Wetness Color"}, {"label", "Trail Color Enabled"},
+	    {"category", "wetnessColor"}, {"categoryLabel", "Wetness Trail Color"}, {"categoryOrder", 24},
+	    {"order", 1}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", false}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})}
+	};
+
+	{
+		WebParamBinding b;
+		b.publicId  = "water.wetnessColor.blendMode";
+		b.routerKey = ControlKeys::kWaterWetnessColorBlendMode;
+		b.type      = WebParamType::EnumString;
+		b.schema    = {
+		    {"id", "water.wetnessColor.blendMode"}, {"label", "Blend Mode"}, {"type", "enum"},
+		    {"group", "Water / Wetness"}, {"modes", ofJson::array({"water"})},
+		    {"options", ofJson::array({
+		        {{"label", "Off"},              {"value", "0"}},
+		        {{"label", "Weighted Average"}, {"value", "1"}},
+		        {{"label", "Newest Wins"},      {"value", "2"}},
+		        {{"label", "Additive Capped"},  {"value", "3"}}
+		    })}
+		};
+		b.uiManifest = {
+		    {"id", "water.wetnessColor.blendMode"}, {"path", "water.wetnessColor.blendMode"}, {"scope", "water"},
+		    {"group", "Wetness Color"}, {"label", "Blend Mode"},
+		    {"category", "wetnessColor"}, {"categoryLabel", "Wetness Trail Color"}, {"categoryOrder", 24},
+		    {"order", 2}, {"control", "select"}, {"layout", "full"},
+		    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+		    {"showWhen", ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})},
+		    {"options", ofJson::array({
+		        {{"label", "Off"},              {"value", "0"}},
+		        {{"label", "Weighted Average"}, {"value", "1"}},
+		        {{"label", "Newest Wins"},      {"value", "2"}},
+		        {{"label", "Additive Capped"},  {"value", "3"}}
+		    })}
+		};
+		auto & rt = router;
+		const std::string routerKey = ControlKeys::kWaterWetnessColorBlendMode;
+		b.read  = [&rt, routerKey]() -> ofJson {
+			return std::to_string(static_cast<int>(rt.getInt(routerKey)));
+		};
+		b.apply = [&rt, routerKey](const ofJson & v) {
+			int val = 1;
+			if(v.is_string()) val = std::stoi(v.get<std::string>());
+			else if(v.is_number_integer()) val = v.get<int>();
+			rt.setInt(routerKey, val, ControlSource::WebSocket);
+		};
+		out.push_back(std::move(b));
+	}
+
+	addFloat("water.wetnessColor.strength", ControlKeys::kWaterWetnessColorStrength, "Trail Strength", 0.f, 2.f, 0.01f, "Water / Wetness", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.wetnessColor.strength"}, {"path", "water.wetnessColor.strength"}, {"scope", "water"},
+	    {"group", "Wetness Color"}, {"label", "Trail Strength"},
+	    {"category", "wetnessColor"}, {"categoryLabel", "Wetness Trail Color"}, {"categoryOrder", 24},
+	    {"order", 3}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.0f}, {"max", 2.0f}, {"step", 0.01f}, {"defaultValue", 1.0f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})}
+	};
+
+	addFloat("water.wetnessColor.decayRate", ControlKeys::kWaterWetnessColorDecayRate, "Color Decay Rate", 0.95f, 0.9999f, 0.0001f, "Water / Wetness", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.wetnessColor.decayRate"}, {"path", "water.wetnessColor.decayRate"}, {"scope", "water"},
+	    {"group", "Wetness Color"}, {"label", "Color Decay Rate"},
+	    {"category", "wetnessColor"}, {"categoryLabel", "Wetness Trail Color"}, {"categoryOrder", 24},
+	    {"order", 4}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.95f}, {"max", 0.9999f}, {"step", 0.0001f}, {"defaultValue", 0.994f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})}
+	};
+
+	addFloat("water.wetnessColor.diffusion", ControlKeys::kWaterWetnessColorDiffusion, "Color Diffusion", 0.f, 1.f, 0.005f, "Water / Wetness", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.wetnessColor.diffusion"}, {"path", "water.wetnessColor.diffusion"}, {"scope", "water"},
+	    {"group", "Wetness Color"}, {"label", "Color Diffusion"},
+	    {"category", "wetnessColor"}, {"categoryLabel", "Wetness Trail Color"}, {"categoryOrder", 24},
+	    {"order", 5}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.0f}, {"max", 1.0f}, {"step", 0.005f}, {"defaultValue", 0.08f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})}
+	};
+
+	addFloat("water.wetnessColor.saturation", ControlKeys::kWaterWetnessColorSaturation, "Trail Saturation", 0.f, 2.f, 0.01f, "Water / Wetness", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.wetnessColor.saturation"}, {"path", "water.wetnessColor.saturation"}, {"scope", "water"},
+	    {"group", "Wetness Color"}, {"label", "Trail Saturation"},
+	    {"category", "wetnessColor"}, {"categoryLabel", "Wetness Trail Color"}, {"categoryOrder", 24},
+	    {"order", 6}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.0f}, {"max", 2.0f}, {"step", 0.01f}, {"defaultValue", 1.0f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})}
+	};
+
+	addFloat("water.wetnessColor.brightnessLimit", ControlKeys::kWaterWetnessColorBrightnessLimit, "Brightness Limit", 0.2f, 2.f, 0.01f, "Water / Wetness", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.wetnessColor.brightnessLimit"}, {"path", "water.wetnessColor.brightnessLimit"}, {"scope", "water"},
+	    {"group", "Wetness Color"}, {"label", "Brightness Limit"},
+	    {"category", "wetnessColor"}, {"categoryLabel", "Wetness Trail Color"}, {"categoryOrder", 24},
+	    {"order", 7}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.2f}, {"max", 2.0f}, {"step", 0.01f}, {"defaultValue", 1.0f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})}
+	};
+
 	// ── Water / Water Field ───────────────────────────────────────────────────
 
 	addFloat("water.waterDepositAmount", ControlKeys::kWaterWaterDepositAmount, "Water Deposit Amount", 0.f, 0.35f, 0.001f, "Water / Field", {"water"});
@@ -424,6 +534,292 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router) {
 	addFloat("ink.colorR", ControlKeys::kInkColorR, "Color R", 0.f, 1.f, 0.01f, "Ink", {"ink"});
 	addFloat("ink.colorG", ControlKeys::kInkColorG, "Color G", 0.f, 1.f, 0.01f, "Ink", {"ink"});
 	addFloat("ink.colorB", ControlKeys::kInkColorB, "Color B", 0.f, 1.f, 0.01f, "Ink", {"ink"});
+
+	// ── Water / Color System ─────────────────────────────────────────────────
+
+	auto addGradient = [&](const char * pubId, ofJson & gradientField, const char * label, const char * group, int order) {
+		WebParamBinding b;
+		b.publicId = pubId;
+		b.routerKey = "";
+		b.type = WebParamType::Gradient;
+		b.schema = {{"id", pubId}, {"label", label}, {"type", "gradient"},
+		            {"value", gradientField}, {"group", "Water / Color"}, {"modes", ofJson::array({"water"})}};
+		b.uiManifest = {
+		    {"id", pubId}, {"path", pubId}, {"scope", "water"},
+		    {"group", group}, {"label", label},
+		    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+		    {"order", order}, {"control", "gradient"}, {"layout", "full"},
+		    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+		    {"showWhen", ofJson::array({{{"path", "water.color.enabled"}, {"equals", true}}})}
+		};
+		ofJson * fieldPtr = &gradientField;
+		b.read = [fieldPtr]() -> ofJson { return *fieldPtr; };
+		b.apply = [fieldPtr](const ofJson & v) {
+			if(v.is_array()) {
+				*fieldPtr = v;
+			}
+		};
+		out.push_back(std::move(b));
+	};
+
+	addBool("water.color.enabled", ControlKeys::kWaterColorEnabled, "Color System Enabled", "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.enabled"}, {"path", "water.color.enabled"}, {"scope", "water"},
+	    {"group", "Color"}, {"label", "Color System Enabled"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 1}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", false}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})}
+	};
+
+	addBool("water.color.spawn.enabled", ControlKeys::kWaterColorSpawnEnabled, "Spawn Color Enabled", "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.spawn.enabled"}, {"path", "water.color.spawn.enabled"}, {"scope", "water"},
+	    {"group", "Color / Spawn"}, {"label", "Spawn Color Enabled"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 10}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", true}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.spawn.weight", ControlKeys::kWaterColorSpawnWeight, "Spawn Color Weight", 0.f, 4.f, 0.05f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.spawn.weight"}, {"path", "water.color.spawn.weight"}, {"scope", "water"},
+	    {"group", "Color / Spawn"}, {"label", "Spawn Color Weight"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 11}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 4.0f}, {"step", 0.05f}, {"defaultValue", 1.0f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.spawn.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.spawn.variation", ControlKeys::kWaterColorSpawnVariation, "Spawn Variation", 0.f, 1.f, 0.01f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.spawn.variation"}, {"path", "water.color.spawn.variation"}, {"scope", "water"},
+	    {"group", "Color / Spawn"}, {"label", "Spawn Variation"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 12}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 1.0f}, {"step", 0.01f}, {"defaultValue", 0.5f},
+	    {"description", "Spread of colorSeed sampling across the spawn gradient"},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.spawn.enabled"}, {"equals", true}}})}
+	};
+	if(panel) addGradient("water.color.spawn.gradient", panel->pColorSpawnGradient, "Spawn Gradient", "Color / Spawn", 15);
+
+	addBool("water.color.lifetime.enabled", ControlKeys::kWaterColorLifetimeEnabled, "Lifetime Color Enabled", "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.lifetime.enabled"}, {"path", "water.color.lifetime.enabled"}, {"scope", "water"},
+	    {"group", "Color / Lifetime"}, {"label", "Lifetime Color Enabled"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 20}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", false}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.lifetime.weight", ControlKeys::kWaterColorLifetimeWeight, "Lifetime Color Weight", 0.f, 4.f, 0.05f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.lifetime.weight"}, {"path", "water.color.lifetime.weight"}, {"scope", "water"},
+	    {"group", "Color / Lifetime"}, {"label", "Lifetime Color Weight"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 21}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 4.0f}, {"step", 0.05f}, {"defaultValue", 0.5f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.lifetime.enabled"}, {"equals", true}}})}
+	};
+	if(panel) addGradient("water.color.lifetime.gradient", panel->pColorLifetimeGradient, "Lifetime Gradient", "Color / Lifetime", 25);
+
+	addBool("water.color.velocity.enabled", ControlKeys::kWaterColorVelocityEnabled, "Speed Color Enabled", "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.velocity.enabled"}, {"path", "water.color.velocity.enabled"}, {"scope", "water"},
+	    {"group", "Color / Speed"}, {"label", "Speed Color Enabled"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 30}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", false}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.velocity.weight", ControlKeys::kWaterColorVelocityWeight, "Speed Color Weight", 0.f, 4.f, 0.05f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.velocity.weight"}, {"path", "water.color.velocity.weight"}, {"scope", "water"},
+	    {"group", "Color / Speed"}, {"label", "Speed Color Weight"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 31}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 4.0f}, {"step", 0.05f}, {"defaultValue", 0.5f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.velocity.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.velocity.speedMin", ControlKeys::kWaterColorVelocitySpeedMin, "Speed Min", 0.f, 1200.f, 1.f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.velocity.speedMin"}, {"path", "water.color.velocity.speedMin"}, {"scope", "water"},
+	    {"group", "Color / Speed"}, {"label", "Speed Min (sim px/s)"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 32}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.0f}, {"max", 1200.0f}, {"step", 1.0f}, {"defaultValue", 0.0f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.velocity.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.velocity.speedMax", ControlKeys::kWaterColorVelocitySpeedMax, "Speed Max", 0.f, 2400.f, 1.f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.velocity.speedMax"}, {"path", "water.color.velocity.speedMax"}, {"scope", "water"},
+	    {"group", "Color / Speed"}, {"label", "Speed Max (sim px/s)"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 33}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.0f}, {"max", 2400.0f}, {"step", 1.0f}, {"defaultValue", 600.0f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.velocity.enabled"}, {"equals", true}}})}
+	};
+	if(panel) addGradient("water.color.velocity.gradient", panel->pColorVelocityGradient, "Speed Gradient", "Color / Speed", 35);
+
+	addBool("water.color.direction.enabled", ControlKeys::kWaterColorDirectionEnabled, "Direction Color Enabled", "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.direction.enabled"}, {"path", "water.color.direction.enabled"}, {"scope", "water"},
+	    {"group", "Color / Direction"}, {"label", "Direction Color Enabled"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 40}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", false}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.direction.weight", ControlKeys::kWaterColorDirectionWeight, "Direction Color Weight", 0.f, 4.f, 0.05f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.direction.weight"}, {"path", "water.color.direction.weight"}, {"scope", "water"},
+	    {"group", "Color / Direction"}, {"label", "Direction Color Weight"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 41}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 4.0f}, {"step", 0.05f}, {"defaultValue", 0.5f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.direction.enabled"}, {"equals", true}}})}
+	};
+	if(panel) addGradient("water.color.direction.gradient", panel->pColorDirectionGradient, "Direction Gradient", "Color / Direction", 45);
+
+	addFloat("water.color.hueRotate.speed", ControlKeys::kWaterColorHueSpeed, "Hue Rotation Speed", -4.f, 4.f, 0.01f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.hueRotate.speed"}, {"path", "water.color.hueRotate.speed"}, {"scope", "water"},
+	    {"group", "Color / Hue Rotation"}, {"label", "Hue Rotation Speed"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 50}, {"control", "number"}, {"layout", "compact"},
+	    {"min", -4.0f}, {"max", 4.0f}, {"step", 0.01f}, {"defaultValue", 0.0f},
+	    {"description", "Degrees per second per amount (negative = reverse)"},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.hueRotate.amount", ControlKeys::kWaterColorHueAmount, "Hue Rotation Amount", 0.f, 1.f, 0.01f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.hueRotate.amount"}, {"path", "water.color.hueRotate.amount"}, {"scope", "water"},
+	    {"group", "Color / Hue Rotation"}, {"label", "Hue Rotation Amount"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 51}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.0f}, {"max", 1.0f}, {"step", 0.01f}, {"defaultValue", 0.0f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.enabled"}, {"equals", true}}})}
+	};
+
+	addBool("water.color.noise.enabled", ControlKeys::kWaterColorNoiseEnabled, "Noise Color Enabled", "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.noise.enabled"}, {"path", "water.color.noise.enabled"}, {"scope", "water"},
+	    {"group", "Color / Noise"}, {"label", "Noise Color Enabled"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 60}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", false}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.noise.weight", ControlKeys::kWaterColorNoiseWeight, "Noise Weight", 0.f, 4.f, 0.05f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.noise.weight"}, {"path", "water.color.noise.weight"}, {"scope", "water"},
+	    {"group", "Color / Noise"}, {"label", "Noise Weight"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 61}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 4.0f}, {"step", 0.05f}, {"defaultValue", 0.5f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.noise.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.noise.scale", ControlKeys::kWaterColorNoiseScale, "Noise Scale", 0.001f, 0.1f, 0.001f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.noise.scale"}, {"path", "water.color.noise.scale"}, {"scope", "water"},
+	    {"group", "Color / Noise"}, {"label", "Noise Scale"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 62}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.001f}, {"max", 0.1f}, {"step", 0.001f}, {"defaultValue", 0.015f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.noise.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.noise.speed", ControlKeys::kWaterColorNoiseSpeed, "Noise Time Speed", 0.f, 4.f, 0.01f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.noise.speed"}, {"path", "water.color.noise.speed"}, {"scope", "water"},
+	    {"group", "Color / Noise"}, {"label", "Noise Time Speed"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 63}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.0f}, {"max", 4.0f}, {"step", 0.01f}, {"defaultValue", 0.1f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.noise.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.noise.hueAmount", ControlKeys::kWaterColorNoiseHue, "Noise Hue Shift", 0.f, 1.f, 0.01f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.noise.hueAmount"}, {"path", "water.color.noise.hueAmount"}, {"scope", "water"},
+	    {"group", "Color / Noise"}, {"label", "Noise Hue Shift"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 64}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.0f}, {"max", 1.0f}, {"step", 0.01f}, {"defaultValue", 0.5f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.noise.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.noise.satAmount", ControlKeys::kWaterColorNoiseSat, "Noise Saturation Shift", 0.f, 1.f, 0.01f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.noise.satAmount"}, {"path", "water.color.noise.satAmount"}, {"scope", "water"},
+	    {"group", "Color / Noise"}, {"label", "Noise Saturation Shift"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 65}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.0f}, {"max", 1.0f}, {"step", 0.01f}, {"defaultValue", 0.0f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.noise.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.noise.briAmount", ControlKeys::kWaterColorNoiseBri, "Noise Brightness Shift", 0.f, 1.f, 0.01f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.noise.briAmount"}, {"path", "water.color.noise.briAmount"}, {"scope", "water"},
+	    {"group", "Color / Noise"}, {"label", "Noise Brightness Shift"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 66}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.0f}, {"max", 1.0f}, {"step", 0.01f}, {"defaultValue", 0.1f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.noise.enabled"}, {"equals", true}}})}
+	};
+
+	addBool("water.color.collision.enabled", ControlKeys::kWaterColorCollisionEnabled, "Collision Flash Enabled", "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.collision.enabled"}, {"path", "water.color.collision.enabled"}, {"scope", "water"},
+	    {"group", "Color / Collision"}, {"label", "Collision Flash Enabled"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 70}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", false}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.collision.weight", ControlKeys::kWaterColorCollisionWeight, "Collision Flash Weight", 0.f, 4.f, 0.05f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.collision.weight"}, {"path", "water.color.collision.weight"}, {"scope", "water"},
+	    {"group", "Color / Collision"}, {"label", "Collision Flash Weight"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 71}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 4.0f}, {"step", 0.05f}, {"defaultValue", 0.8f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.collision.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.collision.intensity", ControlKeys::kWaterColorCollisionIntensity, "Collision Intensity", 0.f, 4.f, 0.05f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.collision.intensity"}, {"path", "water.color.collision.intensity"}, {"scope", "water"},
+	    {"group", "Color / Collision"}, {"label", "Collision Intensity"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 72}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.0f}, {"max", 4.0f}, {"step", 0.05f}, {"defaultValue", 1.0f},
+	    {"description", "Boost to collision energy per impact (proportional to impact speed)"},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.collision.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.color.collision.decay", ControlKeys::kWaterColorCollisionDecay, "Collision Energy Decay", 0.1f, 20.f, 0.1f, "Water / Color", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.color.collision.decay"}, {"path", "water.color.collision.decay"}, {"scope", "water"},
+	    {"group", "Color / Collision"}, {"label", "Collision Energy Decay"},
+	    {"category", "color"}, {"categoryLabel", "Particle Color"}, {"categoryOrder", 25},
+	    {"order", 73}, {"control", "number"}, {"layout", "compact"},
+	    {"min", 0.1f}, {"max", 20.0f}, {"step", 0.1f}, {"defaultValue", 2.5f},
+	    {"description", "Per-second decay rate for collision energy (higher = faster flash fade)"},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.color.collision.enabled"}, {"equals", true}}})}
+	};
+	if(panel) addGradient("water.color.collision.gradient", panel->pColorCollisionGradient, "Collision Gradient", "Color / Collision", 75);
 
 	// ── Populate current values into schema ───────────────────────────────────
 

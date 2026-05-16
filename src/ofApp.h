@@ -18,6 +18,7 @@
 #include "Render/WaterRenderer.h"
 #include "Simulation/CollisionField.h"
 #include "Simulation/GroutField.h"
+#include "Simulation/ParticleColorSystem.h"
 #include "Simulation/ParticleSystem.h"
 #include "Simulation/WaterField.h"
 #include "Simulation/WetnessBuffer.h"
@@ -75,6 +76,9 @@ private:
 	FireMode fireMode;
 	AntMode antMode;
 	InkMode inkMode;
+
+	ParticleColorSystem colorSystem_;
+	ParticleColorTunables colorTunables_;
 
 	int cachedSpawnBandHeight_ = -1;
 	int cachedMinSpawnChannelWidth_ = -1;

@@ -115,6 +115,13 @@ void ControlRouter::pullStateFromPanel() {
 	state_.waterWetnessMax = g.pWetnessMax.get();
 	state_.waterPoolDepositMultiplier = g.pPoolDepositMultiplier.get();
 	state_.waterPoolThreshold = g.pPoolThreshold.get();
+	state_.waterWetnessColorEnabled = g.pWetnessColorEnabled.get();
+	state_.waterWetnessColorBlendMode = g.pWetnessColorBlendMode.get();
+	state_.waterWetnessColorStrength = g.pWetnessColorStrength.get();
+	state_.waterWetnessColorDecayRate = g.pWetnessColorDecayRate.get();
+	state_.waterWetnessColorDiffusion = g.pWetnessColorDiffusion.get();
+	state_.waterWetnessColorSaturation = g.pWetnessColorSaturation.get();
+	state_.waterWetnessColorBrightnessLimit = g.pWetnessColorBrightnessLimit.get();
 
 	state_.waterWaterDepositAmount = g.pWaterDepositAmount.get();
 	state_.waterWaterMax = g.pWaterMax.get();
@@ -128,6 +135,32 @@ void ControlRouter::pullStateFromPanel() {
 	state_.waterWaterPoolThreshold = g.pWaterPoolThreshold.get();
 	state_.waterWaterRenderOpacity = g.pWaterRenderOpacity.get();
 	state_.waterWaterRenderBrightness = g.pWaterRenderBrightness.get();
+
+	state_.waterColorEnabled = g.pColorEnabled.get();
+	state_.waterColorSpawnEnabled = g.pColorSpawnEnabled.get();
+	state_.waterColorSpawnWeight = g.pColorSpawnWeight.get();
+	state_.waterColorSpawnVariation = g.pColorSpawnVariation.get();
+	state_.waterColorLifetimeEnabled = g.pColorLifetimeEnabled.get();
+	state_.waterColorLifetimeWeight = g.pColorLifetimeWeight.get();
+	state_.waterColorVelocityEnabled = g.pColorVelocityEnabled.get();
+	state_.waterColorVelocityWeight = g.pColorVelocityWeight.get();
+	state_.waterColorVelocitySpeedMin = g.pColorVelocitySpeedMin.get();
+	state_.waterColorVelocitySpeedMax = g.pColorVelocitySpeedMax.get();
+	state_.waterColorDirectionEnabled = g.pColorDirectionEnabled.get();
+	state_.waterColorDirectionWeight = g.pColorDirectionWeight.get();
+	state_.waterColorHueSpeed = g.pColorHueSpeed.get();
+	state_.waterColorHueAmount = g.pColorHueAmount.get();
+	state_.waterColorNoiseEnabled = g.pColorNoiseEnabled.get();
+	state_.waterColorNoiseWeight = g.pColorNoiseWeight.get();
+	state_.waterColorNoiseScale = g.pColorNoiseScale.get();
+	state_.waterColorNoiseSpeed = g.pColorNoiseSpeed.get();
+	state_.waterColorNoiseHue = g.pColorNoiseHue.get();
+	state_.waterColorNoiseSat = g.pColorNoiseSat.get();
+	state_.waterColorNoiseBri = g.pColorNoiseBri.get();
+	state_.waterColorCollisionEnabled = g.pColorCollisionEnabled.get();
+	state_.waterColorCollisionWeight = g.pColorCollisionWeight.get();
+	state_.waterColorCollisionIntensity = g.pColorCollisionIntensity.get();
+	state_.waterColorCollisionDecay = g.pColorCollisionDecay.get();
 
 	state_.renderGlobalBrightness = g.pPolishGlobalBrightness.get();
 	state_.renderGlobalGlowIntensity = g.pPolishGlowIntensity.get();
@@ -294,6 +327,13 @@ void ControlRouter::syncStateFromPanelTrackingChanges() {
 	sf(ControlKeys::kWaterWetnessMax, g.pWetnessMax.get(), state_.waterWetnessMax);
 	sf(ControlKeys::kWaterPoolDepositMultiplier, g.pPoolDepositMultiplier.get(), state_.waterPoolDepositMultiplier);
 	sf(ControlKeys::kWaterPoolThreshold, g.pPoolThreshold.get(), state_.waterPoolThreshold);
+	sb(ControlKeys::kWaterWetnessColorEnabled, g.pWetnessColorEnabled.get(), state_.waterWetnessColorEnabled);
+	si(ControlKeys::kWaterWetnessColorBlendMode, g.pWetnessColorBlendMode.get(), state_.waterWetnessColorBlendMode);
+	sf(ControlKeys::kWaterWetnessColorStrength, g.pWetnessColorStrength.get(), state_.waterWetnessColorStrength);
+	sf(ControlKeys::kWaterWetnessColorDecayRate, g.pWetnessColorDecayRate.get(), state_.waterWetnessColorDecayRate);
+	sf(ControlKeys::kWaterWetnessColorDiffusion, g.pWetnessColorDiffusion.get(), state_.waterWetnessColorDiffusion);
+	sf(ControlKeys::kWaterWetnessColorSaturation, g.pWetnessColorSaturation.get(), state_.waterWetnessColorSaturation);
+	sf(ControlKeys::kWaterWetnessColorBrightnessLimit, g.pWetnessColorBrightnessLimit.get(), state_.waterWetnessColorBrightnessLimit);
 
 	sf(ControlKeys::kWaterWaterDepositAmount, g.pWaterDepositAmount.get(), state_.waterWaterDepositAmount);
 	sf(ControlKeys::kWaterWaterMax, g.pWaterMax.get(), state_.waterWaterMax);
@@ -307,6 +347,32 @@ void ControlRouter::syncStateFromPanelTrackingChanges() {
 	sf(ControlKeys::kWaterWaterPoolThreshold, g.pWaterPoolThreshold.get(), state_.waterWaterPoolThreshold);
 	sf(ControlKeys::kWaterWaterRenderOpacity, g.pWaterRenderOpacity.get(), state_.waterWaterRenderOpacity);
 	sf(ControlKeys::kWaterWaterRenderBrightness, g.pWaterRenderBrightness.get(), state_.waterWaterRenderBrightness);
+
+	sb(ControlKeys::kWaterColorEnabled, g.pColorEnabled.get(), state_.waterColorEnabled);
+	sb(ControlKeys::kWaterColorSpawnEnabled, g.pColorSpawnEnabled.get(), state_.waterColorSpawnEnabled);
+	sf(ControlKeys::kWaterColorSpawnWeight, g.pColorSpawnWeight.get(), state_.waterColorSpawnWeight);
+	sf(ControlKeys::kWaterColorSpawnVariation, g.pColorSpawnVariation.get(), state_.waterColorSpawnVariation);
+	sb(ControlKeys::kWaterColorLifetimeEnabled, g.pColorLifetimeEnabled.get(), state_.waterColorLifetimeEnabled);
+	sf(ControlKeys::kWaterColorLifetimeWeight, g.pColorLifetimeWeight.get(), state_.waterColorLifetimeWeight);
+	sb(ControlKeys::kWaterColorVelocityEnabled, g.pColorVelocityEnabled.get(), state_.waterColorVelocityEnabled);
+	sf(ControlKeys::kWaterColorVelocityWeight, g.pColorVelocityWeight.get(), state_.waterColorVelocityWeight);
+	sf(ControlKeys::kWaterColorVelocitySpeedMin, g.pColorVelocitySpeedMin.get(), state_.waterColorVelocitySpeedMin);
+	sf(ControlKeys::kWaterColorVelocitySpeedMax, g.pColorVelocitySpeedMax.get(), state_.waterColorVelocitySpeedMax);
+	sb(ControlKeys::kWaterColorDirectionEnabled, g.pColorDirectionEnabled.get(), state_.waterColorDirectionEnabled);
+	sf(ControlKeys::kWaterColorDirectionWeight, g.pColorDirectionWeight.get(), state_.waterColorDirectionWeight);
+	sf(ControlKeys::kWaterColorHueSpeed, g.pColorHueSpeed.get(), state_.waterColorHueSpeed);
+	sf(ControlKeys::kWaterColorHueAmount, g.pColorHueAmount.get(), state_.waterColorHueAmount);
+	sb(ControlKeys::kWaterColorNoiseEnabled, g.pColorNoiseEnabled.get(), state_.waterColorNoiseEnabled);
+	sf(ControlKeys::kWaterColorNoiseWeight, g.pColorNoiseWeight.get(), state_.waterColorNoiseWeight);
+	sf(ControlKeys::kWaterColorNoiseScale, g.pColorNoiseScale.get(), state_.waterColorNoiseScale);
+	sf(ControlKeys::kWaterColorNoiseSpeed, g.pColorNoiseSpeed.get(), state_.waterColorNoiseSpeed);
+	sf(ControlKeys::kWaterColorNoiseHue, g.pColorNoiseHue.get(), state_.waterColorNoiseHue);
+	sf(ControlKeys::kWaterColorNoiseSat, g.pColorNoiseSat.get(), state_.waterColorNoiseSat);
+	sf(ControlKeys::kWaterColorNoiseBri, g.pColorNoiseBri.get(), state_.waterColorNoiseBri);
+	sb(ControlKeys::kWaterColorCollisionEnabled, g.pColorCollisionEnabled.get(), state_.waterColorCollisionEnabled);
+	sf(ControlKeys::kWaterColorCollisionWeight, g.pColorCollisionWeight.get(), state_.waterColorCollisionWeight);
+	sf(ControlKeys::kWaterColorCollisionIntensity, g.pColorCollisionIntensity.get(), state_.waterColorCollisionIntensity);
+	sf(ControlKeys::kWaterColorCollisionDecay, g.pColorCollisionDecay.get(), state_.waterColorCollisionDecay);
 
 	sf(ControlKeys::kRenderGlobalBrightness, g.pPolishGlobalBrightness.get(), state_.renderGlobalBrightness);
 	sf(ControlKeys::kRenderGlobalGlowIntensity, g.pPolishGlowIntensity.get(), state_.renderGlobalGlowIntensity);
@@ -327,6 +393,12 @@ void ControlRouter::syncStateFromPanelTrackingChanges() {
 	sf(ControlKeys::kTronCenteringStrength, g.pTronCenteringStrength.get(), state_.tronCenteringStrength);
 	sf(ControlKeys::kTronTurnSmoothness, g.pTronTurnSmoothness.get(), state_.tronTurnSmoothness);
 	sf(ControlKeys::kTronTrailPulse, g.pTronTrailPulse.get(), state_.tronTrailPulse);
+	sf(ControlKeys::kTronTrailTintR, g.pTronTrailTintR.get(), state_.tronTrailTintR);
+	sf(ControlKeys::kTronTrailTintG, g.pTronTrailTintG.get(), state_.tronTrailTintG);
+	sf(ControlKeys::kTronTrailTintB, g.pTronTrailTintB.get(), state_.tronTrailTintB);
+	sf(ControlKeys::kTronHeadTintR,  g.pTronHeadTintR.get(),  state_.tronHeadTintR);
+	sf(ControlKeys::kTronHeadTintG,  g.pTronHeadTintG.get(),  state_.tronHeadTintG);
+	sf(ControlKeys::kTronHeadTintB,  g.pTronHeadTintB.get(),  state_.tronHeadTintB);
 
 	sf(ControlKeys::kPacmanSpeed, g.pPacmanSpeed.get(), state_.pacmanSpeed);
 	si(ControlKeys::kPacmanPelletSpacing, g.pPacmanPelletSpacing.get(), state_.pacmanPelletSpacing);
@@ -370,6 +442,12 @@ void ControlRouter::syncStateFromPanelTrackingChanges() {
 	sf(ControlKeys::kFireWallDeflectStrength, g.pFireWallDeflectStrength.get(), state_.fireWallDeflectStrength);
 	si(ControlKeys::kFireWallRedirectAttempts, g.pFireWallRedirectAttempts.get(), state_.fireWallRedirectAttempts);
 	si(ControlKeys::kFireStuckFrameLimit, g.pFireStuckFrameLimit.get(), state_.fireStuckFrameLimit);
+	sf(ControlKeys::kFireGlowR, g.pFireGlowR.get(), state_.fireGlowR);
+	sf(ControlKeys::kFireGlowG, g.pFireGlowG.get(), state_.fireGlowG);
+	sf(ControlKeys::kFireGlowB, g.pFireGlowB.get(), state_.fireGlowB);
+	sf(ControlKeys::kFireCoreR, g.pFireCoreR.get(), state_.fireCoreR);
+	sf(ControlKeys::kFireCoreG, g.pFireCoreG.get(), state_.fireCoreG);
+	sf(ControlKeys::kFireCoreB, g.pFireCoreB.get(), state_.fireCoreB);
 
 	si(ControlKeys::kAntAgentCount, g.pAntAgentCount.get(), state_.antAgentCount);
 	sf(ControlKeys::kAntSpeed, g.pAntSpeed.get(), state_.antSpeed);
@@ -382,6 +460,12 @@ void ControlRouter::syncStateFromPanelTrackingChanges() {
 	sf(ControlKeys::kAntWallTurnRandomness, g.pAntWallTurnRandomness.get(), state_.antWallTurnRandomness);
 	si(ControlKeys::kAntStuckFrameLimit, g.pAntStuckFrameLimit.get(), state_.antStuckFrameLimit);
 	si(ControlKeys::kAntRecoverySearchRadius, g.pAntRecoverySearchRadius.get(), state_.antRecoverySearchRadius);
+	sf(ControlKeys::kAntTrailR, g.pAntTrailR.get(), state_.antTrailR);
+	sf(ControlKeys::kAntTrailG, g.pAntTrailG.get(), state_.antTrailG);
+	sf(ControlKeys::kAntTrailB, g.pAntTrailB.get(), state_.antTrailB);
+	sf(ControlKeys::kAntAgentR, g.pAntAgentR.get(), state_.antAgentR);
+	sf(ControlKeys::kAntAgentG, g.pAntAgentG.get(), state_.antAgentG);
+	sf(ControlKeys::kAntAgentB, g.pAntAgentB.get(), state_.antAgentB);
 
 	si(ControlKeys::kInkSourceCount, g.pInkSourceCount.get(), state_.inkSourceCount);
 	sf(ControlKeys::kInkEmissionRate, g.pInkEmissionRate.get(), state_.inkEmissionRate);
@@ -487,6 +571,21 @@ bool ControlRouter::setFloat(const std::string & key, float value, ControlSource
 	if(key == ControlKeys::kWaterPoolThreshold) {
 		return applyFloat(key, value, g.pPoolThreshold, state_.waterPoolThreshold, source);
 	}
+	if(key == ControlKeys::kWaterWetnessColorStrength) {
+		return applyFloat(key, value, g.pWetnessColorStrength, state_.waterWetnessColorStrength, source);
+	}
+	if(key == ControlKeys::kWaterWetnessColorDecayRate) {
+		return applyFloat(key, value, g.pWetnessColorDecayRate, state_.waterWetnessColorDecayRate, source);
+	}
+	if(key == ControlKeys::kWaterWetnessColorDiffusion) {
+		return applyFloat(key, value, g.pWetnessColorDiffusion, state_.waterWetnessColorDiffusion, source);
+	}
+	if(key == ControlKeys::kWaterWetnessColorSaturation) {
+		return applyFloat(key, value, g.pWetnessColorSaturation, state_.waterWetnessColorSaturation, source);
+	}
+	if(key == ControlKeys::kWaterWetnessColorBrightnessLimit) {
+		return applyFloat(key, value, g.pWetnessColorBrightnessLimit, state_.waterWetnessColorBrightnessLimit, source);
+	}
 	if(key == ControlKeys::kWaterWaterDepositAmount) {
 		return applyFloat(key, value, g.pWaterDepositAmount, state_.waterWaterDepositAmount, source);
 	}
@@ -561,6 +660,24 @@ bool ControlRouter::setFloat(const std::string & key, float value, ControlSource
 	}
 	if(key == ControlKeys::kTronTrailPulse) {
 		return applyFloat(key, value, g.pTronTrailPulse, state_.tronTrailPulse, source);
+	}
+	if(key == ControlKeys::kTronTrailTintR) {
+		return applyFloat(key, value, g.pTronTrailTintR, state_.tronTrailTintR, source);
+	}
+	if(key == ControlKeys::kTronTrailTintG) {
+		return applyFloat(key, value, g.pTronTrailTintG, state_.tronTrailTintG, source);
+	}
+	if(key == ControlKeys::kTronTrailTintB) {
+		return applyFloat(key, value, g.pTronTrailTintB, state_.tronTrailTintB, source);
+	}
+	if(key == ControlKeys::kTronHeadTintR) {
+		return applyFloat(key, value, g.pTronHeadTintR, state_.tronHeadTintR, source);
+	}
+	if(key == ControlKeys::kTronHeadTintG) {
+		return applyFloat(key, value, g.pTronHeadTintG, state_.tronHeadTintG, source);
+	}
+	if(key == ControlKeys::kTronHeadTintB) {
+		return applyFloat(key, value, g.pTronHeadTintB, state_.tronHeadTintB, source);
 	}
 	if(key == ControlKeys::kPacmanSpeed) {
 		return applyFloat(key, value, g.pPacmanSpeed, state_.pacmanSpeed, source);
@@ -649,6 +766,24 @@ bool ControlRouter::setFloat(const std::string & key, float value, ControlSource
 	if(key == ControlKeys::kFireWallDeflectStrength) {
 		return applyFloat(key, value, g.pFireWallDeflectStrength, state_.fireWallDeflectStrength, source);
 	}
+	if(key == ControlKeys::kFireGlowR) {
+		return applyFloat(key, value, g.pFireGlowR, state_.fireGlowR, source);
+	}
+	if(key == ControlKeys::kFireGlowG) {
+		return applyFloat(key, value, g.pFireGlowG, state_.fireGlowG, source);
+	}
+	if(key == ControlKeys::kFireGlowB) {
+		return applyFloat(key, value, g.pFireGlowB, state_.fireGlowB, source);
+	}
+	if(key == ControlKeys::kFireCoreR) {
+		return applyFloat(key, value, g.pFireCoreR, state_.fireCoreR, source);
+	}
+	if(key == ControlKeys::kFireCoreG) {
+		return applyFloat(key, value, g.pFireCoreG, state_.fireCoreG, source);
+	}
+	if(key == ControlKeys::kFireCoreB) {
+		return applyFloat(key, value, g.pFireCoreB, state_.fireCoreB, source);
+	}
 	if(key == ControlKeys::kAntSpeed) {
 		return applyFloat(key, value, g.pAntSpeed, state_.antSpeed, source);
 	}
@@ -669,6 +804,24 @@ bool ControlRouter::setFloat(const std::string & key, float value, ControlSource
 	}
 	if(key == ControlKeys::kAntWallTurnRandomness) {
 		return applyFloat(key, value, g.pAntWallTurnRandomness, state_.antWallTurnRandomness, source);
+	}
+	if(key == ControlKeys::kAntTrailR) {
+		return applyFloat(key, value, g.pAntTrailR, state_.antTrailR, source);
+	}
+	if(key == ControlKeys::kAntTrailG) {
+		return applyFloat(key, value, g.pAntTrailG, state_.antTrailG, source);
+	}
+	if(key == ControlKeys::kAntTrailB) {
+		return applyFloat(key, value, g.pAntTrailB, state_.antTrailB, source);
+	}
+	if(key == ControlKeys::kAntAgentR) {
+		return applyFloat(key, value, g.pAntAgentR, state_.antAgentR, source);
+	}
+	if(key == ControlKeys::kAntAgentG) {
+		return applyFloat(key, value, g.pAntAgentG, state_.antAgentG, source);
+	}
+	if(key == ControlKeys::kAntAgentB) {
+		return applyFloat(key, value, g.pAntAgentB, state_.antAgentB, source);
 	}
 	if(key == ControlKeys::kInkEmissionRate) {
 		return applyFloat(key, value, g.pInkEmissionRate, state_.inkEmissionRate, source);
@@ -724,6 +877,60 @@ bool ControlRouter::setFloat(const std::string & key, float value, ControlSource
 	if(key == ControlKeys::kInkColorB) {
 		return applyFloat(key, value, g.pInkColorB, state_.inkColorB, source);
 	}
+	if(key == ControlKeys::kWaterColorSpawnWeight) {
+		return applyFloat(key, value, g.pColorSpawnWeight, state_.waterColorSpawnWeight, source);
+	}
+	if(key == ControlKeys::kWaterColorSpawnVariation) {
+		return applyFloat(key, value, g.pColorSpawnVariation, state_.waterColorSpawnVariation, source);
+	}
+	if(key == ControlKeys::kWaterColorLifetimeWeight) {
+		return applyFloat(key, value, g.pColorLifetimeWeight, state_.waterColorLifetimeWeight, source);
+	}
+	if(key == ControlKeys::kWaterColorVelocityWeight) {
+		return applyFloat(key, value, g.pColorVelocityWeight, state_.waterColorVelocityWeight, source);
+	}
+	if(key == ControlKeys::kWaterColorVelocitySpeedMin) {
+		return applyFloat(key, value, g.pColorVelocitySpeedMin, state_.waterColorVelocitySpeedMin, source);
+	}
+	if(key == ControlKeys::kWaterColorVelocitySpeedMax) {
+		return applyFloat(key, value, g.pColorVelocitySpeedMax, state_.waterColorVelocitySpeedMax, source);
+	}
+	if(key == ControlKeys::kWaterColorDirectionWeight) {
+		return applyFloat(key, value, g.pColorDirectionWeight, state_.waterColorDirectionWeight, source);
+	}
+	if(key == ControlKeys::kWaterColorHueSpeed) {
+		return applyFloat(key, value, g.pColorHueSpeed, state_.waterColorHueSpeed, source);
+	}
+	if(key == ControlKeys::kWaterColorHueAmount) {
+		return applyFloat(key, value, g.pColorHueAmount, state_.waterColorHueAmount, source);
+	}
+	if(key == ControlKeys::kWaterColorNoiseWeight) {
+		return applyFloat(key, value, g.pColorNoiseWeight, state_.waterColorNoiseWeight, source);
+	}
+	if(key == ControlKeys::kWaterColorNoiseScale) {
+		return applyFloat(key, value, g.pColorNoiseScale, state_.waterColorNoiseScale, source);
+	}
+	if(key == ControlKeys::kWaterColorNoiseSpeed) {
+		return applyFloat(key, value, g.pColorNoiseSpeed, state_.waterColorNoiseSpeed, source);
+	}
+	if(key == ControlKeys::kWaterColorNoiseHue) {
+		return applyFloat(key, value, g.pColorNoiseHue, state_.waterColorNoiseHue, source);
+	}
+	if(key == ControlKeys::kWaterColorNoiseSat) {
+		return applyFloat(key, value, g.pColorNoiseSat, state_.waterColorNoiseSat, source);
+	}
+	if(key == ControlKeys::kWaterColorNoiseBri) {
+		return applyFloat(key, value, g.pColorNoiseBri, state_.waterColorNoiseBri, source);
+	}
+	if(key == ControlKeys::kWaterColorCollisionWeight) {
+		return applyFloat(key, value, g.pColorCollisionWeight, state_.waterColorCollisionWeight, source);
+	}
+	if(key == ControlKeys::kWaterColorCollisionIntensity) {
+		return applyFloat(key, value, g.pColorCollisionIntensity, state_.waterColorCollisionIntensity, source);
+	}
+	if(key == ControlKeys::kWaterColorCollisionDecay) {
+		return applyFloat(key, value, g.pColorCollisionDecay, state_.waterColorCollisionDecay, source);
+	}
 	(void)value;
 	(void)source;
 	return false;
@@ -745,6 +952,9 @@ bool ControlRouter::setInt(const std::string & key, int value, ControlSource sou
 	}
 	if(key == ControlKeys::kWaterWaterFlowIterations) {
 		return applyInt(key, value, g.pWaterFlowIterations, state_.waterWaterFlowIterations, source);
+	}
+	if(key == ControlKeys::kWaterWetnessColorBlendMode) {
+		return applyInt(key, value, g.pWetnessColorBlendMode, state_.waterWetnessColorBlendMode, source);
 	}
 	if(key == ControlKeys::kTronAgentCount) {
 		return applyInt(key, value, g.pTronAgentCount, state_.tronAgentCount, source);
@@ -852,6 +1062,30 @@ bool ControlRouter::setBool(const std::string & key, bool value, ControlSource s
 	if(key == ControlKeys::kAntShowAgents) {
 		return applyBool(key, value, g.pAntShowAgents, state_.antShowAgents, source);
 	}
+	if(key == ControlKeys::kWaterWetnessColorEnabled) {
+		return applyBool(key, value, g.pWetnessColorEnabled, state_.waterWetnessColorEnabled, source);
+	}
+	if(key == ControlKeys::kWaterColorEnabled) {
+		return applyBool(key, value, g.pColorEnabled, state_.waterColorEnabled, source);
+	}
+	if(key == ControlKeys::kWaterColorSpawnEnabled) {
+		return applyBool(key, value, g.pColorSpawnEnabled, state_.waterColorSpawnEnabled, source);
+	}
+	if(key == ControlKeys::kWaterColorLifetimeEnabled) {
+		return applyBool(key, value, g.pColorLifetimeEnabled, state_.waterColorLifetimeEnabled, source);
+	}
+	if(key == ControlKeys::kWaterColorVelocityEnabled) {
+		return applyBool(key, value, g.pColorVelocityEnabled, state_.waterColorVelocityEnabled, source);
+	}
+	if(key == ControlKeys::kWaterColorDirectionEnabled) {
+		return applyBool(key, value, g.pColorDirectionEnabled, state_.waterColorDirectionEnabled, source);
+	}
+	if(key == ControlKeys::kWaterColorNoiseEnabled) {
+		return applyBool(key, value, g.pColorNoiseEnabled, state_.waterColorNoiseEnabled, source);
+	}
+	if(key == ControlKeys::kWaterColorCollisionEnabled) {
+		return applyBool(key, value, g.pColorCollisionEnabled, state_.waterColorCollisionEnabled, source);
+	}
 	(void)value;
 	(void)source;
 	return false;
@@ -936,6 +1170,21 @@ float ControlRouter::getFloat(const std::string & key) const {
 	if(key == ControlKeys::kWaterPoolThreshold) {
 		return state_.waterPoolThreshold;
 	}
+	if(key == ControlKeys::kWaterWetnessColorStrength) {
+		return state_.waterWetnessColorStrength;
+	}
+	if(key == ControlKeys::kWaterWetnessColorDecayRate) {
+		return state_.waterWetnessColorDecayRate;
+	}
+	if(key == ControlKeys::kWaterWetnessColorDiffusion) {
+		return state_.waterWetnessColorDiffusion;
+	}
+	if(key == ControlKeys::kWaterWetnessColorSaturation) {
+		return state_.waterWetnessColorSaturation;
+	}
+	if(key == ControlKeys::kWaterWetnessColorBrightnessLimit) {
+		return state_.waterWetnessColorBrightnessLimit;
+	}
 	if(key == ControlKeys::kWaterWaterDepositAmount) {
 		return state_.waterWaterDepositAmount;
 	}
@@ -1011,6 +1260,12 @@ float ControlRouter::getFloat(const std::string & key) const {
 	if(key == ControlKeys::kTronTrailPulse) {
 		return state_.tronTrailPulse;
 	}
+	if(key == ControlKeys::kTronTrailTintR) { return state_.tronTrailTintR; }
+	if(key == ControlKeys::kTronTrailTintG) { return state_.tronTrailTintG; }
+	if(key == ControlKeys::kTronTrailTintB) { return state_.tronTrailTintB; }
+	if(key == ControlKeys::kTronHeadTintR)  { return state_.tronHeadTintR; }
+	if(key == ControlKeys::kTronHeadTintG)  { return state_.tronHeadTintG; }
+	if(key == ControlKeys::kTronHeadTintB)  { return state_.tronHeadTintB; }
 	if(key == ControlKeys::kPacmanSpeed) {
 		return state_.pacmanSpeed;
 	}
@@ -1098,6 +1353,12 @@ float ControlRouter::getFloat(const std::string & key) const {
 	if(key == ControlKeys::kFireWallDeflectStrength) {
 		return state_.fireWallDeflectStrength;
 	}
+	if(key == ControlKeys::kFireGlowR) { return state_.fireGlowR; }
+	if(key == ControlKeys::kFireGlowG) { return state_.fireGlowG; }
+	if(key == ControlKeys::kFireGlowB) { return state_.fireGlowB; }
+	if(key == ControlKeys::kFireCoreR) { return state_.fireCoreR; }
+	if(key == ControlKeys::kFireCoreG) { return state_.fireCoreG; }
+	if(key == ControlKeys::kFireCoreB) { return state_.fireCoreB; }
 	if(key == ControlKeys::kAntSpeed) {
 		return state_.antSpeed;
 	}
@@ -1119,6 +1380,12 @@ float ControlRouter::getFloat(const std::string & key) const {
 	if(key == ControlKeys::kAntWallTurnRandomness) {
 		return state_.antWallTurnRandomness;
 	}
+	if(key == ControlKeys::kAntTrailR) { return state_.antTrailR; }
+	if(key == ControlKeys::kAntTrailG) { return state_.antTrailG; }
+	if(key == ControlKeys::kAntTrailB) { return state_.antTrailB; }
+	if(key == ControlKeys::kAntAgentR) { return state_.antAgentR; }
+	if(key == ControlKeys::kAntAgentG) { return state_.antAgentG; }
+	if(key == ControlKeys::kAntAgentB) { return state_.antAgentB; }
 	if(key == ControlKeys::kInkEmissionRate) {
 		return state_.inkEmissionRate;
 	}
@@ -1173,6 +1440,60 @@ float ControlRouter::getFloat(const std::string & key) const {
 	if(key == ControlKeys::kInkColorB) {
 		return state_.inkColorB;
 	}
+	if(key == ControlKeys::kWaterColorSpawnWeight) {
+		return state_.waterColorSpawnWeight;
+	}
+	if(key == ControlKeys::kWaterColorSpawnVariation) {
+		return state_.waterColorSpawnVariation;
+	}
+	if(key == ControlKeys::kWaterColorLifetimeWeight) {
+		return state_.waterColorLifetimeWeight;
+	}
+	if(key == ControlKeys::kWaterColorVelocityWeight) {
+		return state_.waterColorVelocityWeight;
+	}
+	if(key == ControlKeys::kWaterColorVelocitySpeedMin) {
+		return state_.waterColorVelocitySpeedMin;
+	}
+	if(key == ControlKeys::kWaterColorVelocitySpeedMax) {
+		return state_.waterColorVelocitySpeedMax;
+	}
+	if(key == ControlKeys::kWaterColorDirectionWeight) {
+		return state_.waterColorDirectionWeight;
+	}
+	if(key == ControlKeys::kWaterColorHueSpeed) {
+		return state_.waterColorHueSpeed;
+	}
+	if(key == ControlKeys::kWaterColorHueAmount) {
+		return state_.waterColorHueAmount;
+	}
+	if(key == ControlKeys::kWaterColorNoiseWeight) {
+		return state_.waterColorNoiseWeight;
+	}
+	if(key == ControlKeys::kWaterColorNoiseScale) {
+		return state_.waterColorNoiseScale;
+	}
+	if(key == ControlKeys::kWaterColorNoiseSpeed) {
+		return state_.waterColorNoiseSpeed;
+	}
+	if(key == ControlKeys::kWaterColorNoiseHue) {
+		return state_.waterColorNoiseHue;
+	}
+	if(key == ControlKeys::kWaterColorNoiseSat) {
+		return state_.waterColorNoiseSat;
+	}
+	if(key == ControlKeys::kWaterColorNoiseBri) {
+		return state_.waterColorNoiseBri;
+	}
+	if(key == ControlKeys::kWaterColorCollisionWeight) {
+		return state_.waterColorCollisionWeight;
+	}
+	if(key == ControlKeys::kWaterColorCollisionIntensity) {
+		return state_.waterColorCollisionIntensity;
+	}
+	if(key == ControlKeys::kWaterColorCollisionDecay) {
+		return state_.waterColorCollisionDecay;
+	}
 	return 0.f;
 }
 
@@ -1188,6 +1509,9 @@ int ControlRouter::getInt(const std::string & key) const {
 	}
 	if(key == ControlKeys::kWaterWaterFlowIterations) {
 		return state_.waterWaterFlowIterations;
+	}
+	if(key == ControlKeys::kWaterWetnessColorBlendMode) {
+		return state_.waterWetnessColorBlendMode;
 	}
 	if(key == ControlKeys::kTronAgentCount) {
 		return state_.tronAgentCount;
@@ -1288,6 +1612,30 @@ bool ControlRouter::getBool(const std::string & key) const {
 	}
 	if(key == ControlKeys::kAntShowAgents) {
 		return state_.antShowAgents;
+	}
+	if(key == ControlKeys::kWaterWetnessColorEnabled) {
+		return state_.waterWetnessColorEnabled;
+	}
+	if(key == ControlKeys::kWaterColorEnabled) {
+		return state_.waterColorEnabled;
+	}
+	if(key == ControlKeys::kWaterColorSpawnEnabled) {
+		return state_.waterColorSpawnEnabled;
+	}
+	if(key == ControlKeys::kWaterColorLifetimeEnabled) {
+		return state_.waterColorLifetimeEnabled;
+	}
+	if(key == ControlKeys::kWaterColorVelocityEnabled) {
+		return state_.waterColorVelocityEnabled;
+	}
+	if(key == ControlKeys::kWaterColorDirectionEnabled) {
+		return state_.waterColorDirectionEnabled;
+	}
+	if(key == ControlKeys::kWaterColorNoiseEnabled) {
+		return state_.waterColorNoiseEnabled;
+	}
+	if(key == ControlKeys::kWaterColorCollisionEnabled) {
+		return state_.waterColorCollisionEnabled;
 	}
 	return false;
 }

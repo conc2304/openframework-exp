@@ -66,6 +66,15 @@ inline constexpr char kWaterWaterPoolThreshold[] = "water.waterPoolThreshold";
 inline constexpr char kWaterWaterRenderOpacity[] = "water.waterRenderOpacity";
 inline constexpr char kWaterWaterRenderBrightness[] = "water.waterRenderBrightness";
 
+// --- Water / wetness color ---
+inline constexpr char kWaterWetnessColorEnabled[]          = "water.wetnessColor.enabled";
+inline constexpr char kWaterWetnessColorBlendMode[]        = "water.wetnessColor.blendMode";
+inline constexpr char kWaterWetnessColorStrength[]         = "water.wetnessColor.strength";
+inline constexpr char kWaterWetnessColorDecayRate[]        = "water.wetnessColor.decayRate";
+inline constexpr char kWaterWetnessColorDiffusion[]        = "water.wetnessColor.diffusion";
+inline constexpr char kWaterWetnessColorSaturation[]       = "water.wetnessColor.saturation";
+inline constexpr char kWaterWetnessColorBrightnessLimit[]  = "water.wetnessColor.brightnessLimit";
+
 // --- Render / polish ---
 inline constexpr char kRenderGlobalBrightness[] = "render.globalBrightness";
 inline constexpr char kRenderGlobalGlowIntensity[] = "render.globalGlowIntensity";
@@ -133,6 +142,22 @@ inline constexpr char kFireWallDeflectStrength[] = "fire.wallDeflectStrength";
 inline constexpr char kFireWallRedirectAttempts[] = "fire.wallRedirectAttempts";
 inline constexpr char kFireStuckFrameLimit[] = "fire.stuckFrameLimit";
 
+// --- Tron color ---
+inline constexpr char kTronTrailTintR[] = "tron.trailTintR";
+inline constexpr char kTronTrailTintG[] = "tron.trailTintG";
+inline constexpr char kTronTrailTintB[] = "tron.trailTintB";
+inline constexpr char kTronHeadTintR[]  = "tron.headTintR";
+inline constexpr char kTronHeadTintG[]  = "tron.headTintG";
+inline constexpr char kTronHeadTintB[]  = "tron.headTintB";
+
+// --- Fire color ---
+inline constexpr char kFireGlowR[] = "fire.glowR";
+inline constexpr char kFireGlowG[] = "fire.glowG";
+inline constexpr char kFireGlowB[] = "fire.glowB";
+inline constexpr char kFireCoreR[] = "fire.coreR";
+inline constexpr char kFireCoreG[] = "fire.coreG";
+inline constexpr char kFireCoreB[] = "fire.coreB";
+
 // --- Ant / slime ---
 inline constexpr char kAntAgentCount[] = "ant.agentCount";
 inline constexpr char kAntSpeed[] = "ant.speed";
@@ -145,6 +170,41 @@ inline constexpr char kAntShowAgents[] = "ant.showAgents";
 inline constexpr char kAntWallTurnRandomness[] = "ant.wallTurnRandomness";
 inline constexpr char kAntStuckFrameLimit[] = "ant.stuckFrameLimit";
 inline constexpr char kAntRecoverySearchRadius[] = "ant.recoverySearchRadius";
+
+// --- Ant color ---
+inline constexpr char kAntTrailR[] = "ant.trailR";
+inline constexpr char kAntTrailG[] = "ant.trailG";
+inline constexpr char kAntTrailB[] = "ant.trailB";
+inline constexpr char kAntAgentR[] = "ant.agentR";
+inline constexpr char kAntAgentG[] = "ant.agentG";
+inline constexpr char kAntAgentB[] = "ant.agentB";
+
+// --- Water / color system ---
+inline constexpr char kWaterColorEnabled[]            = "water.color.enabled";
+inline constexpr char kWaterColorSpawnEnabled[]       = "water.color.spawn.enabled";
+inline constexpr char kWaterColorSpawnWeight[]        = "water.color.spawn.weight";
+inline constexpr char kWaterColorSpawnVariation[]     = "water.color.spawn.variation";
+inline constexpr char kWaterColorLifetimeEnabled[]    = "water.color.lifetime.enabled";
+inline constexpr char kWaterColorLifetimeWeight[]     = "water.color.lifetime.weight";
+inline constexpr char kWaterColorVelocityEnabled[]    = "water.color.velocity.enabled";
+inline constexpr char kWaterColorVelocityWeight[]     = "water.color.velocity.weight";
+inline constexpr char kWaterColorVelocitySpeedMin[]   = "water.color.velocity.speedMin";
+inline constexpr char kWaterColorVelocitySpeedMax[]   = "water.color.velocity.speedMax";
+inline constexpr char kWaterColorDirectionEnabled[]   = "water.color.direction.enabled";
+inline constexpr char kWaterColorDirectionWeight[]    = "water.color.direction.weight";
+inline constexpr char kWaterColorHueSpeed[]           = "water.color.hueRotate.speed";
+inline constexpr char kWaterColorHueAmount[]          = "water.color.hueRotate.amount";
+inline constexpr char kWaterColorNoiseEnabled[]       = "water.color.noise.enabled";
+inline constexpr char kWaterColorNoiseWeight[]        = "water.color.noise.weight";
+inline constexpr char kWaterColorNoiseScale[]         = "water.color.noise.scale";
+inline constexpr char kWaterColorNoiseSpeed[]         = "water.color.noise.speed";
+inline constexpr char kWaterColorNoiseHue[]           = "water.color.noise.hueAmount";
+inline constexpr char kWaterColorNoiseSat[]           = "water.color.noise.satAmount";
+inline constexpr char kWaterColorNoiseBri[]           = "water.color.noise.briAmount";
+inline constexpr char kWaterColorCollisionEnabled[]   = "water.color.collision.enabled";
+inline constexpr char kWaterColorCollisionWeight[]    = "water.color.collision.weight";
+inline constexpr char kWaterColorCollisionIntensity[] = "water.color.collision.intensity";
+inline constexpr char kWaterColorCollisionDecay[]     = "water.color.collision.decay";
 
 // --- Ink / watercolor ---
 inline constexpr char kInkSourceCount[] = "ink.sourceCount";
@@ -168,6 +228,6 @@ inline constexpr char kInkColorG[] = "ink.colorG";
 inline constexpr char kInkColorB[] = "ink.colorB";
 
 /// Number of distinct router keys (for diagnostics; keep in sync with setFloat/setInt/setBool branches).
-inline constexpr std::size_t kRoutedKeyCount = 140;
+inline constexpr std::size_t kRoutedKeyCount = 190;
 
 } // namespace ControlKeys

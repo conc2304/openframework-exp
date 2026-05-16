@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/AppTypes.h"
+#include "ofJson.h"
 #include "ofxGui.h"
 
 class PresetManager;
@@ -85,6 +86,15 @@ public:
 	ofParameter<float> pPoolDepositMultiplier {"poolDepositMultiplier", 2.2f, 1.f, 6.f};
 	ofParameter<float> pPoolThreshold {"poolThreshold", 48.f, 8.f, 200.f};
 
+	// Water — wetness color system
+	ofParameter<bool>  pWetnessColorEnabled         {"wetnessColorEnabled",     false};
+	ofParameter<int>   pWetnessColorBlendMode        {"wetnessColorBlendMode",   1, 0, 3};
+	ofParameter<float> pWetnessColorStrength         {"wetnessColorStrength",    1.f,   0.f, 2.f};
+	ofParameter<float> pWetnessColorDecayRate        {"wetnessColorDecayRate",   0.994f, 0.95f, 0.9999f};
+	ofParameter<float> pWetnessColorDiffusion        {"wetnessColorDiffusion",   0.08f, 0.f, 1.f};
+	ofParameter<float> pWetnessColorSaturation       {"wetnessColorSaturation",  1.f,   0.f, 2.f};
+	ofParameter<float> pWetnessColorBrightnessLimit  {"wetnessColorBrightLimit", 1.f,   0.2f, 2.f};
+
 	ofParameter<float> pWaterDepositAmount {"waterDepositAmount", 0.045f, 0.f, 0.35f};
 	ofParameter<float> pWaterMax {"waterMax", 3.0f, 0.5f, 8.f};
 	ofParameter<float> pWaterEvaporation {"waterEvaporation", 0.9988f, 0.99f, 0.99995f};
@@ -97,6 +107,40 @@ public:
 	ofParameter<float> pWaterPoolThreshold {"poolThresh", 1.25f, 0.01f, 3.f};
 	ofParameter<float> pWaterRenderOpacity {"waterRenderOpacity", 0.95f, 0.1f, 1.5f};
 	ofParameter<float> pWaterRenderBrightness {"waterBrightness", 1.15f, 0.3f, 2.f};
+
+	// Water — particle color system (scalar params routed; gradients stored as raw JSON).
+	ofParameter<bool>  pColorEnabled           {"colorEnabled",         false};
+	ofParameter<bool>  pColorSpawnEnabled       {"colorSpawnEnabled",    true};
+	ofParameter<float> pColorSpawnWeight        {"colorSpawnWeight",     1.f,   0.f, 4.f};
+	ofParameter<float> pColorSpawnVariation     {"colorSpawnVariation",  0.5f,  0.f, 1.f};
+	ofParameter<bool>  pColorLifetimeEnabled    {"colorLifetimeEnabled", false};
+	ofParameter<float> pColorLifetimeWeight     {"colorLifetimeWeight",  0.5f,  0.f, 4.f};
+	ofParameter<bool>  pColorVelocityEnabled    {"colorVelocityEnabled", false};
+	ofParameter<float> pColorVelocityWeight     {"colorVelocityWeight",  0.5f,  0.f, 4.f};
+	ofParameter<float> pColorVelocitySpeedMin   {"colorSpeedMin",        0.f,   0.f, 1200.f};
+	ofParameter<float> pColorVelocitySpeedMax   {"colorSpeedMax",        600.f, 0.f, 2400.f};
+	ofParameter<bool>  pColorDirectionEnabled   {"colorDirEnabled",      false};
+	ofParameter<float> pColorDirectionWeight    {"colorDirWeight",       0.5f,  0.f, 4.f};
+	ofParameter<float> pColorHueSpeed           {"colorHueSpeed",        0.f,  -4.f, 4.f};
+	ofParameter<float> pColorHueAmount          {"colorHueAmount",       0.f,   0.f, 1.f};
+	ofParameter<bool>  pColorNoiseEnabled       {"colorNoiseEnabled",    false};
+	ofParameter<float> pColorNoiseWeight        {"colorNoiseWeight",     0.5f,  0.f, 4.f};
+	ofParameter<float> pColorNoiseScale         {"colorNoiseScale",      0.015f,0.001f,0.1f};
+	ofParameter<float> pColorNoiseSpeed         {"colorNoiseSpeed",      0.1f,  0.f, 4.f};
+	ofParameter<float> pColorNoiseHue           {"colorNoiseHue",        0.5f,  0.f, 1.f};
+	ofParameter<float> pColorNoiseSat           {"colorNoiseSat",        0.f,   0.f, 1.f};
+	ofParameter<float> pColorNoiseBri           {"colorNoiseBri",        0.1f,  0.f, 1.f};
+	ofParameter<bool>  pColorCollisionEnabled   {"colorCollisionEnabled",false};
+	ofParameter<float> pColorCollisionWeight    {"colorCollisionWeight", 0.8f,  0.f, 4.f};
+	ofParameter<float> pColorCollisionIntensity {"colorCollisionIntens", 1.f,   0.f, 4.f};
+	ofParameter<float> pColorCollisionDecay     {"colorCollisionDecay",  2.5f,  0.1f,20.f};
+
+	/// Gradient data as raw JSON arrays [{t,r,g,b,a},...]; not routed through ControlRouter.
+	ofJson pColorSpawnGradient    = ofJson::array();
+	ofJson pColorLifetimeGradient = ofJson::array();
+	ofJson pColorVelocityGradient = ofJson::array();
+	ofJson pColorDirectionGradient = ofJson::array();
+	ofJson pColorCollisionGradient = ofJson::array();
 
 	// Tron controls (only shown when ExperienceMode::Tron).
 	ofParameter<int> pTronAgentCount {"tronAgentCount", 96, 0, 600};
@@ -112,6 +156,12 @@ public:
 	ofParameter<float> pTronCenteringStrength {"tronCenteringStrength", 0.6f, 0.f, 4.f};
 	ofParameter<float> pTronTurnSmoothness {"tronTurnSmoothness", 0.25f, 0.f, 1.f};
 	ofParameter<float> pTronTrailPulse {"tronTrailPulse", 0.1f, 0.f, 0.35f};
+	ofParameter<float> pTronTrailTintR {"tronTrailTintR", 0.22f, 0.f, 1.f};
+	ofParameter<float> pTronTrailTintG {"tronTrailTintG", 0.78f, 0.f, 1.f};
+	ofParameter<float> pTronTrailTintB {"tronTrailTintB", 1.00f, 0.f, 1.f};
+	ofParameter<float> pTronHeadTintR  {"tronHeadTintR",  0.88f, 0.f, 1.f};
+	ofParameter<float> pTronHeadTintG  {"tronHeadTintG",  0.96f, 0.f, 1.f};
+	ofParameter<float> pTronHeadTintB  {"tronHeadTintB",  1.00f, 0.f, 1.f};
 
 	// PacmanAuto (Simulation + Pacman experience).
 	ofParameter<float> pPacmanSpeed {"pacmanSpeed", 78.f, 0.f, 380.f};
@@ -158,6 +208,12 @@ public:
 	ofParameter<float> pFireWallDeflectStrength {"fireWallDeflectStr", 0.78f, 0.f, 2.f};
 	ofParameter<int> pFireWallRedirectAttempts {"fireWallRedirTries", 16, 4, 24};
 	ofParameter<int> pFireStuckFrameLimit {"fireStuckFrameLimit", 72, 8, 240};
+	ofParameter<float> pFireGlowR {"fireGlowR", 1.00f, 0.f, 1.f};
+	ofParameter<float> pFireGlowG {"fireGlowG", 0.82f, 0.f, 1.f};
+	ofParameter<float> pFireGlowB {"fireGlowB", 0.31f, 0.f, 1.f};
+	ofParameter<float> pFireCoreR {"fireCoreR", 1.00f, 0.f, 1.f};
+	ofParameter<float> pFireCoreG {"fireCoreG", 0.47f, 0.f, 1.f};
+	ofParameter<float> pFireCoreB {"fireCoreB", 0.16f, 0.f, 1.f};
 
 	// Ant / slime (pheromone field + agents).
 	ofParameter<int> pAntAgentCount {"antAgentCount", 48, 0, 256};
@@ -171,6 +227,12 @@ public:
 	ofParameter<float> pAntWallTurnRandomness {"antWallTurnRand", 0.35f, 0.f, 1.5f};
 	ofParameter<int> pAntStuckFrameLimit {"antStuckFrameLimit", 60, 4, 240};
 	ofParameter<int> pAntRecoverySearchRadius {"antRecoveryRad", 12, 2, 48};
+	ofParameter<float> pAntTrailR {"antTrailR", 0.16f, 0.f, 1.f};
+	ofParameter<float> pAntTrailG {"antTrailG", 1.00f, 0.f, 1.f};
+	ofParameter<float> pAntTrailB {"antTrailB", 0.47f, 0.f, 1.f};
+	ofParameter<float> pAntAgentR {"antAgentR", 1.00f, 0.f, 1.f};
+	ofParameter<float> pAntAgentG {"antAgentG", 0.94f, 0.f, 1.f};
+	ofParameter<float> pAntAgentB {"antAgentB", 0.78f, 0.f, 1.f};
 
 	// Ink / watercolor (pigment field).
 	ofParameter<int> pInkSourceCount {"inkSourceCount", 4, 0, 32};
@@ -216,6 +278,7 @@ private:
 	ofParameterGroup groutGroup;
 	ofParameterGroup wetnessGroup;
 	ofParameterGroup waterFieldGroup;
+	ofParameterGroup colorGroup;
 	ofParameterGroup renderingGroup;
 	ofParameterGroup tronGroup;
 	ofParameterGroup pacmanGroup;

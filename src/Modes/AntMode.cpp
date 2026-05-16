@@ -398,7 +398,11 @@ void AntMode::drawWithGain(const glm::vec4 & fittedRect, float brightnessGain) c
 	ofPushStyle();
 	ofEnableBlendMode(OF_BLENDMODE_ADD);
 	const unsigned char aTrail = static_cast<unsigned char>(std::lround(clampf(200.f * g, 0.f, 255.f)));
-	ofSetColor(40, 255, 120, aTrail);
+	ofSetColor(
+	    static_cast<int>(std::lround(clampf(params_.trailR * 255.f, 0.f, 255.f))),
+	    static_cast<int>(std::lround(clampf(params_.trailG * 255.f, 0.f, 255.f))),
+	    static_cast<int>(std::lround(clampf(params_.trailB * 255.f, 0.f, 255.f))),
+	    aTrail);
 	if(pheroImg_.isAllocated()) {
 		pheroImg_.draw(imgRect);
 	}

@@ -1,4 +1,5 @@
 #include "WebControlServer.h"
+#include "Controls/ControlPanel.h"
 #include "Controls/ControlRouter.h"
 #include "Controls/PresetManager.h"
 #include "ProjectionMapper.h"
@@ -116,11 +117,12 @@ void sendJsonResponse(struct mg_connection * conn, int status, const std::string
 } // namespace
 
 void WebControlServer::setup(ControlRouter * router, ProjectionMapper * projectionMapper, PresetManager * presetManager,
-                             SpawnConfigManager * spawnConfigManager, int port) {
+                             SpawnConfigManager * spawnConfigManager, int port, ControlPanel * controlPanel) {
 	if(ctx_ != nullptr) {
 		return;
 	}
 	router_ = router;
+	controlPanel_ = controlPanel;
 	projectionMapper_ = projectionMapper;
 	presetManager_ = presetManager;
 	spawnConfigManager_ = spawnConfigManager;
@@ -129,7 +131,7 @@ void WebControlServer::setup(ControlRouter * router, ProjectionMapper * projecti
 		ofLogError("WebControlServer") << "setup: ControlRouter is null";
 		return;
 	}
-	bindings_ = makeMvpWebBindings(*router_);
+	bindings_ = makeMvpWebBindings(*router_, controlPanel_);
 
 	docRootAbs_ = ofToDataPath("web", true);
 	listenPortsStr_ = "0.0.0.0:" + ofToString(port_);
@@ -629,6 +631,17 @@ void WebControlServer::handleClientMessage(struct mg_connection * conn, const of
 		return;
 	}
 
+	if(binding->type == WebParamType::Gradient) {
+		if(!v.is_array()) {
+			sendError(conn, "Invalid value type", id, requestId);
+			sendAck(conn, requestId, false, "Invalid value type");
+			return;
+		}
+		binding->apply(v);
+		sendAck(conn, requestId, true);
+		return;
+	}
+
 	sendError(conn, "Unsupported binding type", id, requestId);
 	sendAck(conn, requestId, false, "Unsupported binding type");
 }
@@ -887,6 +900,12 @@ void WebControlServer::handlePatchSettings(struct mg_connection * conn, const of
 		} else if(b->type == WebParamType::Bool) {
 			if(!v.is_boolean()) {
 				errors.push_back({{"path", path}, {"code", "TYPE_MISMATCH"}, {"message", "Expected boolean for " + path}});
+				continue;
+			}
+			pending.push_back({b, v});
+		} else if(b->type == WebParamType::Gradient) {
+			if(!v.is_array()) {
+				errors.push_back({{"path", path}, {"code", "TYPE_MISMATCH"}, {"message", "Expected array for " + path}});
 				continue;
 			}
 			pending.push_back({b, v});

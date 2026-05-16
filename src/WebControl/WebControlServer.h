@@ -13,6 +13,7 @@
 struct mg_connection;
 struct mg_context;
 
+class ControlPanel;
 class ProjectionMapper;
 class PresetManager;
 class SpawnConfigManager;
@@ -22,7 +23,7 @@ class SpawnConfigManager;
 class WebControlServer {
 public:
 	void setup(ControlRouter * router, ProjectionMapper * projectionMapper, PresetManager * presetManager,
-	           SpawnConfigManager * spawnConfigManager, int port = 8080);
+	           SpawnConfigManager * spawnConfigManager, int port = 8080, ControlPanel * controlPanel = nullptr);
 	void update();
 	void shutdown();
 
@@ -105,6 +106,7 @@ private:
 	ofJson buildPresetsJson() const;
 
 	ControlRouter * router_ = nullptr;
+	ControlPanel * controlPanel_ = nullptr;
 	ProjectionMapper * projectionMapper_ = nullptr;
 	PresetManager * presetManager_ = nullptr;
 	SpawnConfigManager * spawnConfigManager_ = nullptr;

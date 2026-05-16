@@ -1,7 +1,7 @@
 #!/bin/bash
 echo "Syncing source..."
 
-rsync -avz --delete \
+rsync -avz --no-times --delete \
   --exclude bin/ \
   --exclude obj/ \
   --exclude .git/ \

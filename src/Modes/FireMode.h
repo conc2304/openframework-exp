@@ -31,6 +31,12 @@ public:
 		int wallRedirectAttempts = 16;
 		/// Consecutive blocked frames before the ember is deactivated.
 		int stuckFrameLimit = 72;
+		float glowR = 1.00f;
+		float glowG = 0.82f;
+		float glowB = 0.31f;
+		float coreR = 0.75f;
+		float coreG = 0.47f;
+		float coreB = 0.16f;
 	};
 
 	void setup() override;

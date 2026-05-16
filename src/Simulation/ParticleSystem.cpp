@@ -1,4 +1,5 @@
 #include "ParticleSystem.h"
+#include "ParticleColorSystem.h"
 #include "Core/AppConfig.h"
 #include "Core/SimScreenCoords.h"
 #include "ofGraphics.h"
@@ -270,7 +271,7 @@ void ParticleSystem::clearSpawnRegions() {
 	spawnRegionsUseDefaultTop_ = true;
 }
 
-void ParticleSystem::spawnOne(const ParticleTunables & tunables) {
+void ParticleSystem::spawnOne(const ParticleTunables & tunables, const ParticleColorTunables * colorTunables) {
 	const int idx = acquireInactiveIndex();
 	if(idx < 0) {
 		return;
@@ -288,6 +289,7 @@ void ParticleSystem::spawnOne(const ParticleTunables & tunables) {
 	float spawnY0 = defaultSpawnY0;
 	float spawnY1 = defaultSpawnY1;
 	bool useTopBand = true;
+	std::uint16_t regionId = 0;
 
 	const bool hasRegions = spawnRegions_ && !spawnRegions_->empty();
 	if(hasRegions) {
@@ -299,6 +301,7 @@ void ParticleSystem::spawnOne(const ParticleTunables & tunables) {
 
 		if(slot < nRegions) {
 			useTopBand = false;
+			regionId = static_cast<std::uint16_t>(slot + 1);
 			const CachedSpawnRegion & csr = regs[static_cast<std::size_t>(slot)];
 			if(!csr.channels.empty()) {
 				const int nc = static_cast<int>(csr.channels.size());
@@ -345,6 +348,16 @@ void ParticleSystem::spawnOne(const ParticleTunables & tunables) {
 	p.energy = 1.f;
 	p.velocity = {rngRange(rngState, -28.f, 28.f), rngRange(rngState, 12.f, 85.f)};
 	p.collisionStreak = 0;
+	p.collisionEnergy = 0.f;
+
+	// Color system spawn assignment
+	p.colorSeed = rngU01(rngState);
+	p.spawnRegionId = regionId;
+	if(colorTunables && colorTunables->enabled && !colorTunables->spawnGradient.empty()) {
+		p.spawnColor = colorTunables->spawnGradient.sample(p.colorSeed);
+	} else {
+		p.spawnColor = {1.f, 1.f, 1.f, 1.f};
+	}
 }
 
 void ParticleSystem::update(float dt,
@@ -355,7 +368,9 @@ void ParticleSystem::update(float dt,
 	WetnessBuffer * wetness,
 	const WetnessSimParams * wetnessParams,
 	WaterField * water,
-	const WaterFieldParams * waterParams) {
+	const WaterFieldParams * waterParams,
+	const ParticleColorTunables * colorTunables,
+	const ParticleColorSystem * colorSystem) {
 	if(dt <= 0.f || particles.empty()) {
 		return;
 	}
@@ -373,6 +388,9 @@ void ParticleSystem::update(float dt,
 		wetness && wetnessParams && simulationRunning && wetness->isAllocated();
 	const bool depositWater =
 		water && waterParams && simulationRunning && water->isAllocated();
+	// Evaluate and cache particle color once per frame for wetness/water deposit.
+	const bool colorForWetness = (depositWetness || depositWater) && colorTunables && colorTunables->enabled
+		&& colorSystem && wetnessParams && wetnessParams->wetnessColorEnabled;
 
 	auto depositWetnessTrail = [&](const Particle & ref, const glm::vec2 & prevP) {
 		if(!depositWetness) {
@@ -388,21 +406,25 @@ void ParticleSystem::update(float dt,
 		}
 		const float poolBlend = wetnessDepositPoolBlend(
 			moveSpeed, ref.collisionStreak, groutStr, wetnessParams->poolThreshold);
-		wetness->depositSegmentSim(prevP, ref.position, moveSpeed, ref.energy, poolBlend, *wetnessParams);
+		wetness->depositSegmentSim(prevP, ref.position, moveSpeed, ref.energy, poolBlend,
+			ref.cachedWetnessColor, *wetnessParams);
 		if(depositWater) {
 			const float wThr = std::max(4.f, waterParams->poolThreshold);
 			const float pBlend = wetnessDepositPoolBlend(moveSpeed, ref.collisionStreak, groutStr, wThr);
-			water->depositSegmentSim(prevP, ref.position, moveSpeed, ref.energy, pBlend, *waterParams);
+			water->depositSegmentSim(prevP, ref.position, moveSpeed, ref.energy, pBlend,
+					*waterParams, ref.cachedWetnessColor, *wetnessParams);
 		}
 	};
 
 	if(simulationRunning && tunables.spawnRate > 0.f) {
 		spawnCredit += tunables.spawnRate * dt;
 		for(int k = 0; k < 48 && spawnCredit >= 1.f; ++k) {
-			spawnOne(tunables);
+			spawnOne(tunables, colorTunables);
 			spawnCredit -= 1.f;
 		}
 	}
+
+	const bool colorActive = colorTunables && colorTunables->enabled && colorTunables->collisionEnabled;
 
 	const float drag = std::max(0.f, tunables.drag);
 	const float drift = std::max(0.f, tunables.driftAmount);
@@ -415,6 +437,12 @@ void ParticleSystem::update(float dt,
 		}
 
 		const glm::vec2 prevPos = p.position;
+
+		// Cache particle color once per frame for wetness deposit (avoids per-sample re-evaluation).
+		if(colorForWetness) {
+			const ofFloatColor fc = colorSystem->evaluate(p, *colorTunables);
+			p.cachedWetnessColor = glm::vec3(fc.r, fc.g, fc.b);
+		}
 
 		const bool escaped = tunables.escapeChance > 0.f && rngU01(rngState) < tunables.escapeChance;
 		float cap = 0.f;
@@ -504,6 +532,12 @@ void ParticleSystem::update(float dt,
 				simToMapPixel(prevPos.x, prevPos.y, simW, simH, collisionMaps.mapWidth, collisionMaps.mapHeight, ix, iy);
 				const float capHit = captureAtMapPixel(ix, iy);
 				const glm::vec2 N = sampleBoundaryNormal(collisionMaps, ix, iy);
+				if(colorActive) {
+					const float impactSpd = glm::length(vel);
+					const float speedMax = std::max(colorTunables->speedMax, 1.f);
+					const float boost = glm::clamp(impactSpd / speedMax, 0.f, 1.f) * colorTunables->collisionIntensity;
+					p.collisionEnergy = std::min(p.collisionEnergy + boost, 1.f);
+				}
 				applyStoneCollisionVelocity(vel, N, tunables, dt, rngState, capHit);
 				p.velocity = vel;
 				const float kick = 0.9f + 0.11f * static_cast<float>(std::min(p.collisionStreak, static_cast<std::uint8_t>(16)));
@@ -522,6 +556,12 @@ void ParticleSystem::update(float dt,
 				simToMapPixel(nextPos.x, nextPos.y, simW, simH, collisionMaps.mapWidth, collisionMaps.mapHeight, ix, iy);
 				const float capHit = captureAtMapPixel(ix, iy);
 				const glm::vec2 N = sampleBoundaryNormal(collisionMaps, ix, iy);
+				if(colorActive) {
+					const float impactSpd = glm::length(vel);
+					const float speedMax = std::max(colorTunables->speedMax, 1.f);
+					const float boost = glm::clamp(impactSpd / speedMax, 0.f, 1.f) * colorTunables->collisionIntensity;
+					p.collisionEnergy = std::min(p.collisionEnergy + boost, 1.f);
+				}
 				applyStoneCollisionVelocity(vel, N, tunables, dt, rngState, capHit);
 				p.velocity = vel;
 				if(p.collisionStreak >= 2) {
@@ -537,6 +577,10 @@ void ParticleSystem::update(float dt,
 		}
 
 		depositWetnessTrail(p, prevPos);
+
+		if(colorActive && p.collisionEnergy > 0.f) {
+			p.collisionEnergy = std::max(0.f, p.collisionEnergy - colorTunables->collisionDecay * dt);
+		}
 
 		p.life += dt;
 		if(p.maxLife <= 0.f || p.life >= p.maxLife) {
@@ -574,6 +618,7 @@ void ParticleSystem::draw(const ofRectangle & imageRectOnScreen, const ParticleD
 	const float headRPx = std::max(bodyRPx, highlightRPx);
 	const int alphaMax = static_cast<int>(std::lround(255.f * ap));
 	const float bm = std::max(0.f, style.brightnessMul);
+	const bool useColorSystem = style.colorSystem && style.colorTunables && style.colorTunables->enabled;
 	const auto rC = static_cast<unsigned char>(std::lround(glm::clamp(style.tintR, 0.f, 1.f) * bm * 255.f));
 	const auto gC = static_cast<unsigned char>(std::lround(glm::clamp(style.tintG, 0.f, 1.f) * bm * 255.f));
 	const auto bC = static_cast<unsigned char>(std::lround(glm::clamp(style.tintB, 0.f, 1.f) * bm * 255.f));
@@ -602,7 +647,16 @@ void ParticleSystem::draw(const ofRectangle & imageRectOnScreen, const ParticleD
 		const glm::vec2 tailSim = p.position - p.velocity * 0.04f;
 		const glm::vec2 tail = SimScreenCoords::simToScreen(imageRectOnScreen, tailSim);
 		const auto a = static_cast<unsigned char>(std::lround(static_cast<float>(alphaMax) * p.energy));
-		const ofColor col(rC, gC, bC, a);
+		ofColor col;
+		if(useColorSystem) {
+			const ofFloatColor fc = style.colorSystem->evaluate(p, *style.colorTunables);
+			col.r = static_cast<unsigned char>(std::lround(glm::clamp(fc.r * bm, 0.f, 1.f) * 255.f));
+			col.g = static_cast<unsigned char>(std::lround(glm::clamp(fc.g * bm, 0.f, 1.f) * 255.f));
+			col.b = static_cast<unsigned char>(std::lround(glm::clamp(fc.b * bm, 0.f, 1.f) * 255.f));
+			col.a = a;
+		} else {
+			col = ofColor(rC, gC, bC, a);
+		}
 
 		lines.addColor(col);
 		lines.addVertex(glm::vec3(tail.x, tail.y, 0.f));

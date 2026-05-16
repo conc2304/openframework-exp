@@ -62,6 +62,42 @@ struct ControlState {
 	float waterWaterRenderOpacity = 0.95f;
 	float waterWaterRenderBrightness = 1.15f;
 
+	// Water — wetness color system
+	bool waterWetnessColorEnabled = false;
+	int waterWetnessColorBlendMode = 1;   // WeightedAverage
+	float waterWetnessColorStrength = 1.f;
+	float waterWetnessColorDecayRate = 0.994f;
+	float waterWetnessColorDiffusion = 0.08f;
+	float waterWetnessColorSaturation = 1.f;
+	float waterWetnessColorBrightnessLimit = 1.f;
+
+	// Water — color system
+	bool waterColorEnabled = false;
+	bool waterColorSpawnEnabled = true;
+	float waterColorSpawnWeight = 1.f;
+	float waterColorSpawnVariation = 0.5f;
+	bool waterColorLifetimeEnabled = false;
+	float waterColorLifetimeWeight = 0.5f;
+	bool waterColorVelocityEnabled = false;
+	float waterColorVelocityWeight = 0.5f;
+	float waterColorVelocitySpeedMin = 0.f;
+	float waterColorVelocitySpeedMax = 600.f;
+	bool waterColorDirectionEnabled = false;
+	float waterColorDirectionWeight = 0.5f;
+	float waterColorHueSpeed = 0.f;
+	float waterColorHueAmount = 0.f;
+	bool waterColorNoiseEnabled = false;
+	float waterColorNoiseWeight = 0.5f;
+	float waterColorNoiseScale = 0.015f;
+	float waterColorNoiseSpeed = 0.1f;
+	float waterColorNoiseHue = 0.5f;
+	float waterColorNoiseSat = 0.f;
+	float waterColorNoiseBri = 0.1f;
+	bool waterColorCollisionEnabled = false;
+	float waterColorCollisionWeight = 0.8f;
+	float waterColorCollisionIntensity = 1.f;
+	float waterColorCollisionDecay = 2.5f;
+
 	// Render / polish
 	float renderGlobalBrightness = 1.f;
 	float renderGlobalGlowIntensity = 0.48f;
@@ -83,6 +119,12 @@ struct ControlState {
 	float tronCenteringStrength = 0.6f;
 	float tronTurnSmoothness = 0.25f;
 	float tronTrailPulse = 0.1f;
+	float tronTrailTintR = 0.22f;
+	float tronTrailTintG = 0.78f;
+	float tronTrailTintB = 1.0f;
+	float tronHeadTintR  = 0.88f;
+	float tronHeadTintG  = 0.96f;
+	float tronHeadTintB  = 1.0f;
 
 	// Pacman
 	float pacmanSpeed = 78.f;
@@ -128,6 +170,12 @@ struct ControlState {
 	float fireWallDeflectStrength = 0.78f;
 	int fireWallRedirectAttempts = 16;
 	int fireStuckFrameLimit = 72;
+	float fireGlowR = 1.00f;
+	float fireGlowG = 0.82f;
+	float fireGlowB = 0.31f;
+	float fireCoreR = 1.00f;
+	float fireCoreG = 0.47f;
+	float fireCoreB = 0.16f;
 
 	// Ant / slime (pheromone + MaskNavigator)
 	int antAgentCount = 48;
@@ -141,6 +189,12 @@ struct ControlState {
 	float antWallTurnRandomness = 0.35f;
 	int antStuckFrameLimit = 60;
 	int antRecoverySearchRadius = 12;
+	float antTrailR = 0.16f;
+	float antTrailG = 1.00f;
+	float antTrailB = 0.47f;
+	float antAgentR = 1.00f;
+	float antAgentG = 0.94f;
+	float antAgentB = 0.78f;
 
 	// Ink / watercolor (coarse pigment field)
 	int inkSourceCount = 4;

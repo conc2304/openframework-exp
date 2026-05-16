@@ -6,8 +6,9 @@
 #include <vector>
 
 class ControlRouter;
+class ControlPanel;
 
-enum class WebParamType { Float, EnumString, Bool, Int };
+enum class WebParamType { Float, EnumString, Bool, Int, Gradient };
 
 struct WebParamBinding {
 	std::string publicId;
@@ -25,7 +26,7 @@ bool webExperienceModeFromString(const std::string & name, int & outIndex);
 std::string webExperienceModeToString(int index);
 bool webExperienceModeIsValidName(const std::string & name);
 
-std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router);
+std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router, ControlPanel * panel = nullptr);
 
 ofJson buildSettingsManifestArray(const std::vector<WebParamBinding> & bindings);
 ofJson buildParamSchemaMessage(const std::vector<WebParamBinding> & bindings);

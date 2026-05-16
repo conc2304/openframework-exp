@@ -31,6 +31,12 @@ public:
 		int stuckFrameLimit = 60;
 		/// Sim pixels: spiral search for grout when stuck.
 		int recoverySearchRadius = 12;
+		float trailR = 0.16f;
+		float trailG = 1.00f;
+		float trailB = 0.47f;
+		float agentR = 1.00f;
+		float agentG = 0.94f;
+		float agentB = 0.78f;
 	};
 
 	void setup() override;

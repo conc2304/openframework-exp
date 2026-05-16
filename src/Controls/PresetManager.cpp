@@ -41,7 +41,7 @@ void PresetManager::reload() {
 	dir.listDir();
 	dir.sort();
 
-	for(int i = 0; i < dir.size(); ++i) {
+	for(std::size_t i = 0; i < dir.size(); ++i) {
 		ofJson j;
 		if(!tryLoadFile(AppConfig::presetsDirectory() + "/" + dir.getName(i), j)) {
 			continue;
@@ -291,6 +291,45 @@ void PresetManager::applyJsonToControlPanel(const ofJson & j) const {
 		presetFloat(j, "inkColorR", ControlKeys::kInkColorR);
 		presetFloat(j, "inkColorG", ControlKeys::kInkColorG);
 		presetFloat(j, "inkColorB", ControlKeys::kInkColorB);
+
+		// Color system scalars
+		presetBool(j,  "colorEnabled",           ControlKeys::kWaterColorEnabled);
+		presetBool(j,  "colorSpawnEnabled",       ControlKeys::kWaterColorSpawnEnabled);
+		presetFloat(j, "colorSpawnWeight",        ControlKeys::kWaterColorSpawnWeight);
+		presetFloat(j, "colorSpawnVariation",     ControlKeys::kWaterColorSpawnVariation);
+		presetBool(j,  "colorLifetimeEnabled",    ControlKeys::kWaterColorLifetimeEnabled);
+		presetFloat(j, "colorLifetimeWeight",     ControlKeys::kWaterColorLifetimeWeight);
+		presetBool(j,  "colorVelocityEnabled",    ControlKeys::kWaterColorVelocityEnabled);
+		presetFloat(j, "colorVelocityWeight",     ControlKeys::kWaterColorVelocityWeight);
+		presetFloat(j, "colorVelocitySpeedMin",   ControlKeys::kWaterColorVelocitySpeedMin);
+		presetFloat(j, "colorVelocitySpeedMax",   ControlKeys::kWaterColorVelocitySpeedMax);
+		presetBool(j,  "colorDirectionEnabled",   ControlKeys::kWaterColorDirectionEnabled);
+		presetFloat(j, "colorDirectionWeight",    ControlKeys::kWaterColorDirectionWeight);
+		presetFloat(j, "colorHueSpeed",           ControlKeys::kWaterColorHueSpeed);
+		presetFloat(j, "colorHueAmount",          ControlKeys::kWaterColorHueAmount);
+		presetBool(j,  "colorNoiseEnabled",       ControlKeys::kWaterColorNoiseEnabled);
+		presetFloat(j, "colorNoiseWeight",        ControlKeys::kWaterColorNoiseWeight);
+		presetFloat(j, "colorNoiseScale",         ControlKeys::kWaterColorNoiseScale);
+		presetFloat(j, "colorNoiseSpeed",         ControlKeys::kWaterColorNoiseSpeed);
+		presetFloat(j, "colorNoiseHue",           ControlKeys::kWaterColorNoiseHue);
+		presetFloat(j, "colorNoiseSat",           ControlKeys::kWaterColorNoiseSat);
+		presetFloat(j, "colorNoiseBri",           ControlKeys::kWaterColorNoiseBri);
+		presetBool(j,  "colorCollisionEnabled",   ControlKeys::kWaterColorCollisionEnabled);
+		presetFloat(j, "colorCollisionWeight",    ControlKeys::kWaterColorCollisionWeight);
+		presetFloat(j, "colorCollisionIntensity", ControlKeys::kWaterColorCollisionIntensity);
+		presetFloat(j, "colorCollisionDecay",     ControlKeys::kWaterColorCollisionDecay);
+
+		// Color system gradients (raw JSON; bypass router)
+		auto loadGradient = [&](const char * key, ofJson & dest) {
+			if(j.contains(key) && j[key].is_array()) {
+				dest = j[key];
+			}
+		};
+		loadGradient("colorSpawnGradient",     g.pColorSpawnGradient);
+		loadGradient("colorLifetimeGradient",  g.pColorLifetimeGradient);
+		loadGradient("colorVelocityGradient",  g.pColorVelocityGradient);
+		loadGradient("colorDirectionGradient", g.pColorDirectionGradient);
+		loadGradient("colorCollisionGradient", g.pColorCollisionGradient);
 		return;
 	}
 
@@ -427,6 +466,45 @@ void PresetManager::applyJsonToControlPanel(const ofJson & j) const {
 	setNum(g.pInkColorR, j, "inkColorR");
 	setNum(g.pInkColorG, j, "inkColorG");
 	setNum(g.pInkColorB, j, "inkColorB");
+
+	// Color system scalars (legacy path)
+	setNum(g.pColorEnabled,           j, "colorEnabled");
+	setNum(g.pColorSpawnEnabled,      j, "colorSpawnEnabled");
+	setNum(g.pColorSpawnWeight,       j, "colorSpawnWeight");
+	setNum(g.pColorSpawnVariation,    j, "colorSpawnVariation");
+	setNum(g.pColorLifetimeEnabled,   j, "colorLifetimeEnabled");
+	setNum(g.pColorLifetimeWeight,    j, "colorLifetimeWeight");
+	setNum(g.pColorVelocityEnabled,   j, "colorVelocityEnabled");
+	setNum(g.pColorVelocityWeight,    j, "colorVelocityWeight");
+	setNum(g.pColorVelocitySpeedMin,  j, "colorVelocitySpeedMin");
+	setNum(g.pColorVelocitySpeedMax,  j, "colorVelocitySpeedMax");
+	setNum(g.pColorDirectionEnabled,  j, "colorDirectionEnabled");
+	setNum(g.pColorDirectionWeight,   j, "colorDirectionWeight");
+	setNum(g.pColorHueSpeed,          j, "colorHueSpeed");
+	setNum(g.pColorHueAmount,         j, "colorHueAmount");
+	setNum(g.pColorNoiseEnabled,      j, "colorNoiseEnabled");
+	setNum(g.pColorNoiseWeight,       j, "colorNoiseWeight");
+	setNum(g.pColorNoiseScale,        j, "colorNoiseScale");
+	setNum(g.pColorNoiseSpeed,        j, "colorNoiseSpeed");
+	setNum(g.pColorNoiseHue,          j, "colorNoiseHue");
+	setNum(g.pColorNoiseSat,          j, "colorNoiseSat");
+	setNum(g.pColorNoiseBri,          j, "colorNoiseBri");
+	setNum(g.pColorCollisionEnabled,  j, "colorCollisionEnabled");
+	setNum(g.pColorCollisionWeight,   j, "colorCollisionWeight");
+	setNum(g.pColorCollisionIntensity,j, "colorCollisionIntensity");
+	setNum(g.pColorCollisionDecay,    j, "colorCollisionDecay");
+
+	// Color system gradients (raw JSON; bypass router)
+	auto loadGradient = [&](const char * key, ofJson & dest) {
+		if(j.contains(key) && j[key].is_array()) {
+			dest = j[key];
+		}
+	};
+	loadGradient("colorSpawnGradient",     g.pColorSpawnGradient);
+	loadGradient("colorLifetimeGradient",  g.pColorLifetimeGradient);
+	loadGradient("colorVelocityGradient",  g.pColorVelocityGradient);
+	loadGradient("colorDirectionGradient", g.pColorDirectionGradient);
+	loadGradient("colorCollisionGradient", g.pColorCollisionGradient);
 }
 
 std::vector<PresetManager::PresetMetadata> PresetManager::getPresetMetadata(const std::string & modeFilter) const {

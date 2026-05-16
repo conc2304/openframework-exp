@@ -68,6 +68,13 @@ void ControlPanel::setup(PresetManager & presets) {
 	wetnessGroup.add(pWetnessMax);
 	wetnessGroup.add(pPoolDepositMultiplier);
 	wetnessGroup.add(pPoolThreshold);
+	wetnessGroup.add(pWetnessColorEnabled);
+	wetnessGroup.add(pWetnessColorBlendMode);
+	wetnessGroup.add(pWetnessColorStrength);
+	wetnessGroup.add(pWetnessColorDecayRate);
+	wetnessGroup.add(pWetnessColorDiffusion);
+	wetnessGroup.add(pWetnessColorSaturation);
+	wetnessGroup.add(pWetnessColorBrightnessLimit);
 
 	waterFieldGroup.setName("Water Field");
 	waterFieldGroup.add(pWaterDepositAmount);
@@ -83,6 +90,33 @@ void ControlPanel::setup(PresetManager & presets) {
 	waterFieldGroup.add(pWaterRenderOpacity);
 	waterFieldGroup.add(pWaterRenderBrightness);
 
+	colorGroup.setName("Color");
+	colorGroup.add(pColorEnabled);
+	colorGroup.add(pColorSpawnEnabled);
+	colorGroup.add(pColorSpawnWeight);
+	colorGroup.add(pColorSpawnVariation);
+	colorGroup.add(pColorLifetimeEnabled);
+	colorGroup.add(pColorLifetimeWeight);
+	colorGroup.add(pColorVelocityEnabled);
+	colorGroup.add(pColorVelocityWeight);
+	colorGroup.add(pColorVelocitySpeedMin);
+	colorGroup.add(pColorVelocitySpeedMax);
+	colorGroup.add(pColorDirectionEnabled);
+	colorGroup.add(pColorDirectionWeight);
+	colorGroup.add(pColorHueSpeed);
+	colorGroup.add(pColorHueAmount);
+	colorGroup.add(pColorNoiseEnabled);
+	colorGroup.add(pColorNoiseWeight);
+	colorGroup.add(pColorNoiseScale);
+	colorGroup.add(pColorNoiseSpeed);
+	colorGroup.add(pColorNoiseHue);
+	colorGroup.add(pColorNoiseSat);
+	colorGroup.add(pColorNoiseBri);
+	colorGroup.add(pColorCollisionEnabled);
+	colorGroup.add(pColorCollisionWeight);
+	colorGroup.add(pColorCollisionIntensity);
+	colorGroup.add(pColorCollisionDecay);
+
 	tronGroup.setName("Tron");
 	tronGroup.add(pTronAgentCount);
 	tronGroup.add(pTronSpeed);
@@ -96,6 +130,12 @@ void ControlPanel::setup(PresetManager & presets) {
 	tronGroup.add(pTronCenteringStrength);
 	tronGroup.add(pTronTurnSmoothness);
 	tronGroup.add(pTronTrailPulse);
+	tronGroup.add(pTronTrailTintR);
+	tronGroup.add(pTronTrailTintG);
+	tronGroup.add(pTronTrailTintB);
+	tronGroup.add(pTronHeadTintR);
+	tronGroup.add(pTronHeadTintG);
+	tronGroup.add(pTronHeadTintB);
 
 	pacmanGroup.setName("PacmanAuto");
 	pacmanGroup.add(pPacmanSpeed);
@@ -141,6 +181,12 @@ void ControlPanel::setup(PresetManager & presets) {
 	fireGroup.add(pFireWallDeflectStrength);
 	fireGroup.add(pFireWallRedirectAttempts);
 	fireGroup.add(pFireStuckFrameLimit);
+	fireGroup.add(pFireGlowR);
+	fireGroup.add(pFireGlowG);
+	fireGroup.add(pFireGlowB);
+	fireGroup.add(pFireCoreR);
+	fireGroup.add(pFireCoreG);
+	fireGroup.add(pFireCoreB);
 
 	antGroup.setName("Ant");
 	antGroup.add(pAntAgentCount);
@@ -154,6 +200,12 @@ void ControlPanel::setup(PresetManager & presets) {
 	antGroup.add(pAntWallTurnRandomness);
 	antGroup.add(pAntStuckFrameLimit);
 	antGroup.add(pAntRecoverySearchRadius);
+	antGroup.add(pAntTrailR);
+	antGroup.add(pAntTrailG);
+	antGroup.add(pAntTrailB);
+	antGroup.add(pAntAgentR);
+	antGroup.add(pAntAgentG);
+	antGroup.add(pAntAgentB);
 
 	inkGroup.setName("Ink");
 	inkGroup.add(pInkSourceCount);
@@ -303,6 +355,8 @@ void ControlPanel::rebuildGui() {
 		if(showWaterFieldSection.get()) {
 			panel.add(waterFieldGroup);
 		}
+
+		panel.add(colorGroup);
 	} else if(isTron) {
 		panel.add(tronGroup);
 	} else if(isPacmanAuto) {
