@@ -45,6 +45,48 @@ bool webExperienceModeIsValidName(const std::string & name) {
 	return kWebExperienceByName.find(name) != kWebExperienceByName.end();
 }
 
+// ── Water UI manifest helper ──────────────────────────────────────────────
+
+struct WaterUiSpec {
+	const char * category;
+	const char * categoryLabel;
+	int categoryOrder;
+	int order;
+	const char * control;
+	const char * layout = "full";
+	bool advanced = false;
+	const char * description = "";
+	ofJson showWhen = ofJson::array();
+};
+
+static void applyWaterUi(WebParamBinding & b, const WaterUiSpec & s) {
+	const std::string label = b.schema.count("label")
+	                        ? b.schema["label"].get<std::string>()
+	                        : b.publicId;
+	b.uiManifest = {
+	    {"id", b.publicId}, {"path", b.publicId}, {"scope", "water"},
+	    {"group", s.categoryLabel}, {"label", label},
+	    {"category", s.category}, {"categoryLabel", s.categoryLabel},
+	    {"categoryOrder", s.categoryOrder}, {"order", s.order},
+	    {"control", s.control}, {"layout", s.layout},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})}
+	};
+	if(s.advanced) {
+		b.uiManifest["advanced"] = true;
+		b.schema["advanced"] = true;
+	}
+	if(s.description && s.description[0]) {
+		b.uiManifest["description"] = s.description;
+		b.schema["description"] = s.description;
+	}
+	if(s.showWhen.is_array() && !s.showWhen.empty()) {
+		b.uiManifest["showWhen"] = s.showWhen;
+	}
+	for(const char * key : {"min", "max", "step"}) {
+		if(b.schema.count(key)) b.uiManifest[key] = b.schema[key];
+	}
+}
+
 std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router, ControlPanel * panel) {
 	std::vector<WebParamBinding> out;
 
@@ -271,58 +313,122 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router, ControlP
 	    {"dependsOn", ofJson::array({{{"path", "render.glowEnabled"}, {"equals", true}, {"effect", "disable"}}})}
 	};
 	addFloat("render.waterCyanMix", ControlKeys::kRenderWaterCyanMix, "Water Cyan Mix", 0.f, 1.f, 0.01f, "Render", {"water"});
+	out.back().uiManifest = {
+	    {"id", "render.waterCyanMix"}, {"path", "render.waterCyanMix"}, {"scope", "water"},
+	    {"group", "Appearance"}, {"label", "Water Cyan Mix"},
+	    {"category", "appearance"}, {"categoryLabel", "Appearance"},
+	    {"categoryOrder", 30}, {"order", 50}, {"control", "slider"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 1.0f}, {"step", 0.01f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"description", "Adds cyan tint to the water render. Lower values are neutral; higher values look more stylized blue."}
+	};
+	out.back().schema["description"] = "Adds cyan tint to the water render. Lower values are neutral; higher values look more stylized blue.";
 	addFloat("render.pacmanEaterWarmth", ControlKeys::kRenderPacmanEaterWarmth, "Pacman Eater Warmth", 0.f, 1.f, 0.01f, "Render", {"pacman"});
 
-	// ── Water / Spawning ──────────────────────────────────────────────────────
+	// ── Water / Source ────────────────────────────────────────────────────────
 
-	addInt("water.spawnBandHeight", ControlKeys::kWaterSpawnBandHeight, "Spawn Band Height", 4, 96, "Water / Spawning", {"water"});
-	addInt("water.minSpawnChannelWidth", ControlKeys::kWaterMinSpawnChannelWidth, "Min Spawn Channel Width", 1, 64, "Water / Spawning", {"water"});
-	addFloat("water.spawnJitter", ControlKeys::kWaterSpawnJitter, "Spawn Jitter", 0.f, 16.f, 0.1f, "Water / Spawning", {"water"});
-	addFloat("water.minParticleLife", ControlKeys::kWaterMinParticleLife, "Min Particle Life", 0.5f, 60.f, 0.1f, "Water / Spawning", {"water"});
-	addFloat("water.maxParticleLife", ControlKeys::kWaterMaxParticleLife, "Max Particle Life", 0.5f, 90.f, 0.1f, "Water / Spawning", {"water"});
-	addFloat("water.spawnRate", ControlKeys::kWaterSpawnRate, "Spawn Rate", 0.f, 220.f, 1.f, "Water / Spawning", {"water"});
+	addFloat("water.spawnRate", ControlKeys::kWaterSpawnRate, "Spawn Rate", 0.f, 220.f, 1.f, "Water / Source", {"water"});
+	applyWaterUi(out.back(), {"source", "Source", 10, 10, "slider", "full", false,
+	    "How many water particles are created each frame. Lower values feel like a sparse trickle; higher values create denser flow."});
 
-	// ── Water / Physics ───────────────────────────────────────────────────────
+	addInt("water.spawnBandHeight", ControlKeys::kWaterSpawnBandHeight, "Spawn Band Height", 4, 96, "Water / Source", {"water"});
+	applyWaterUi(out.back(), {"source", "Source", 10, 20, "number", "full", false,
+	    "Height of the top spawn band used to find water sources. Lower values spawn from a thinner edge; higher values search farther down the mask."});
 
-	addFloat("water.gravity", ControlKeys::kWaterGravity, "Gravity", 80.f, 1400.f, 1.f, "Water / Physics", {"water"});
-	addFloat("water.drag", ControlKeys::kWaterDrag, "Drag", 0.f, 8.f, 0.01f, "Water / Physics", {"water"});
-	addFloat("water.particleSize", ControlKeys::kWaterParticleSize, "Particle Size", 0.5f, 14.f, 0.1f, "Water / Physics", {"water"});
-	addFloat("water.particleAlpha", ControlKeys::kWaterParticleAlpha, "Particle Alpha", 0.f, 1.f, 0.01f, "Water / Physics", {"water"});
-	addFloat("water.particleHighlightSize", ControlKeys::kWaterParticleHighlightSize, "Particle Highlight Size", 0.25f, 4.f, 0.05f, "Water / Physics", {"water"});
-	addBool("water.renderParticleHighlights", ControlKeys::kWaterRenderParticleHighlights, "Render Particle Highlights", "Water / Physics", {"water"});
-	addFloat("water.driftAmount", ControlKeys::kWaterDriftAmount, "Drift Amount", 0.f, 80.f, 0.5f, "Water / Physics", {"water"});
-	addFloat("water.bounce", ControlKeys::kWaterBounce, "Bounce", 0.f, 1.f, 0.01f, "Water / Physics", {"water"});
-	addFloat("water.surfaceFriction", ControlKeys::kWaterSurfaceFriction, "Surface Friction", 0.f, 1.f, 0.01f, "Water / Physics", {"water"});
-	addFloat("water.slideStrength", ControlKeys::kWaterSlideStrength, "Slide Strength", 0.f, 1.f, 0.01f, "Water / Physics", {"water"});
-	addFloat("water.collisionRandomness", ControlKeys::kWaterCollisionRandomness, "Collision Randomness", 0.f, 120.f, 1.f, "Water / Physics", {"water"});
+	addFloat("water.spawnJitter", ControlKeys::kWaterSpawnJitter, "Spawn Jitter", 0.f, 16.f, 0.1f, "Water / Source", {"water"});
+	applyWaterUi(out.back(), {"source", "Source", 10, 30, "slider", "full", false,
+	    "Random offset added to new particles. Lower values make sources precise; higher values spread water out."});
 
-	// ── Water / Grout ─────────────────────────────────────────────────────────
+	addInt("water.minSpawnChannelWidth", ControlKeys::kWaterMinSpawnChannelWidth, "Min Spawn Channel Width", 1, 64, "Water / Source", {"water"});
+	applyWaterUi(out.back(), {"source", "Source", 10, 40, "number", "full", true,
+	    "Minimum channel width required for spawning. Lower values allow tiny cracks; higher values spawn only in wider openings."});
 
-	addFloat("water.groutCaptureStrength", ControlKeys::kWaterGroutCaptureStrength, "Grout Capture Strength", 0.f, 1.5f, 0.01f, "Water / Grout", {"water"});
-	addFloat("water.groutPullForce", ControlKeys::kWaterGroutPullForce, "Grout Pull Force", 0.f, 900.f, 1.f, "Water / Grout", {"water"});
-	addFloat("water.channelFriction", ControlKeys::kWaterChannelFriction, "Channel Friction", 0.f, 12.f, 0.1f, "Water / Grout", {"water"});
-	addFloat("water.captureThreshold", ControlKeys::kWaterCaptureThreshold, "Capture Threshold", 0.f, 0.55f, 0.005f, "Water / Grout", {"water"});
-	addFloat("water.escapeChance", ControlKeys::kWaterEscapeChance, "Escape Chance", 0.f, 0.2f, 0.001f, "Water / Grout", {"water"});
+	addFloat("water.minParticleLife", ControlKeys::kWaterMinParticleLife, "Min Particle Life", 0.5f, 60.f, 0.1f, "Water / Source", {"water"});
+	applyWaterUi(out.back(), {"source", "Source", 10, 50, "number", "full", true,
+	    "Shortest particle lifetime. Lower values remove particles quickly; higher values let every particle travel longer."});
 
-	// ── Water / Wetness ───────────────────────────────────────────────────────
+	addFloat("water.maxParticleLife", ControlKeys::kWaterMaxParticleLife, "Max Particle Life", 0.5f, 90.f, 0.1f, "Water / Source", {"water"});
+	applyWaterUi(out.back(), {"source", "Source", 10, 60, "number", "full", true,
+	    "Longest particle lifetime. Lower values keep the effect tight; higher values allow long-running droplets."});
 
-	addFloat("water.wetnessDepositAmount", ControlKeys::kWaterWetnessDepositAmount, "Wetness Deposit Amount", 0.f, 0.5f, 0.001f, "Water / Wetness", {"water"});
-	addFloat("water.wetnessDecayRate", ControlKeys::kWaterWetnessDecayRate, "Wetness Decay Rate", 0.9f, 0.9995f, 0.0001f, "Water / Wetness", {"water"});
-	addFloat("water.wetnessDiffusion", ControlKeys::kWaterWetnessDiffusion, "Wetness Diffusion", 0.f, 0.45f, 0.005f, "Water / Wetness", {"water"});
-	addFloat("water.wetnessMax", ControlKeys::kWaterWetnessMax, "Wetness Max", 0.25f, 6.f, 0.05f, "Water / Wetness", {"water"});
-	addFloat("water.poolDepositMultiplier", ControlKeys::kWaterPoolDepositMultiplier, "Pool Deposit Multiplier", 1.f, 6.f, 0.05f, "Water / Wetness", {"water"});
-	addFloat("water.poolThreshold", ControlKeys::kWaterPoolThreshold, "Pool Threshold", 8.f, 200.f, 1.f, "Water / Wetness", {"water"});
+	// ── Water / Motion ────────────────────────────────────────────────────────
 
-	// ── Water / Wetness Color ─────────────────────────────────────────────────
+	addFloat("water.gravity", ControlKeys::kWaterGravity, "Gravity", 80.f, 1400.f, 1.f, "Water / Motion", {"water"});
+	applyWaterUi(out.back(), {"motion", "Motion", 20, 10, "slider", "full", false,
+	    "Downward pull on particles. Lower values float and drift; higher values fall faster and feel heavier."});
 
-	addBool("water.wetnessColor.enabled", ControlKeys::kWaterWetnessColorEnabled, "Trail Color Enabled", "Water / Wetness", {"water"});
-	out.back().uiManifest = {
-	    {"id", "water.wetnessColor.enabled"}, {"path", "water.wetnessColor.enabled"}, {"scope", "water"},
-	    {"group", "Wetness Color"}, {"label", "Trail Color Enabled"},
-	    {"category", "wetnessColor"}, {"categoryLabel", "Wetness Trail Color"}, {"categoryOrder", 24},
-	    {"order", 1}, {"control", "boolean"}, {"layout", "compact"},
-	    {"defaultValue", false}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})}
-	};
+	addFloat("water.drag", ControlKeys::kWaterDrag, "Drag", 0.f, 8.f, 0.01f, "Water / Motion", {"water"});
+	applyWaterUi(out.back(), {"motion", "Motion", 20, 20, "slider", "full", false,
+	    "Air resistance applied to particle velocity. Lower values keep momentum; higher values slow particles down quickly."});
+
+	addFloat("water.driftAmount", ControlKeys::kWaterDriftAmount, "Drift Amount", 0.f, 80.f, 0.5f, "Water / Motion", {"water"});
+	applyWaterUi(out.back(), {"motion", "Motion", 20, 30, "slider", "full", false,
+	    "Side-to-side wandering force. Lower values fall straighter; higher values create more organic wandering."});
+
+	addFloat("water.surfaceFriction", ControlKeys::kWaterSurfaceFriction, "Surface Friction", 0.f, 1.f, 0.01f, "Water / Motion", {"water"});
+	applyWaterUi(out.back(), {"motion", "Motion", 20, 40, "slider", "full", false,
+	    "Friction when particles contact surfaces. Lower values slide easily; higher values grip the surface."});
+
+	addFloat("water.slideStrength", ControlKeys::kWaterSlideStrength, "Slide Strength", 0.f, 1.f, 0.01f, "Water / Motion", {"water"});
+	applyWaterUi(out.back(), {"motion", "Motion", 20, 50, "slider", "full", false,
+	    "How strongly particles slide along surfaces. Lower values settle; higher values search and spill along edges."});
+
+	addFloat("water.bounce", ControlKeys::kWaterBounce, "Bounce", 0.f, 1.f, 0.01f, "Water / Motion", {"water"});
+	applyWaterUi(out.back(), {"motion", "Motion", 20, 60, "slider", "full", true,
+	    "How much velocity remains after collision. Lower values stick or slide; higher values rebound more."});
+
+	addFloat("water.collisionRandomness", ControlKeys::kWaterCollisionRandomness, "Collision Randomness", 0.f, 120.f, 1.f, "Water / Motion", {"water"});
+	applyWaterUi(out.back(), {"motion", "Motion", 20, 70, "number", "full", true,
+	    "Randomness added after impacts. Lower values are predictable; higher values scatter droplets."});
+
+	// ── Water / Appearance ────────────────────────────────────────────────────
+
+	addFloat("water.particleSize", ControlKeys::kWaterParticleSize, "Particle Size", 0.5f, 14.f, 0.1f, "Water / Appearance", {"water"});
+	applyWaterUi(out.back(), {"appearance", "Appearance", 30, 10, "slider", "full", false,
+	    "Size of rendered water particles. Lower values look finer; higher values look bolder and blob-like."});
+
+	addFloat("water.particleAlpha", ControlKeys::kWaterParticleAlpha, "Particle Alpha", 0.f, 1.f, 0.01f, "Water / Appearance", {"water"});
+	applyWaterUi(out.back(), {"appearance", "Appearance", 30, 20, "slider", "full", false,
+	    "Opacity of individual particles. Lower values are subtle; higher values make droplets brighter."});
+
+	addBool("water.renderParticleHighlights", ControlKeys::kWaterRenderParticleHighlights, "Particle Highlights", "Water / Appearance", {"water"});
+	applyWaterUi(out.back(), {"appearance", "Appearance", 30, 30, "toggle", "compact", false,
+	    "Adds small bright highlights to droplets for sparkle and depth."});
+
+	addFloat("water.particleHighlightSize", ControlKeys::kWaterParticleHighlightSize, "Highlight Size", 0.25f, 4.f, 0.05f, "Water / Appearance", {"water"});
+	applyWaterUi(out.back(), {"appearance", "Appearance", 30, 40, "slider", "full", false,
+	    "Size of droplet highlights. Lower values are pinpoints; higher values make highlights larger and softer.",
+	    ofJson::array({{{"path", "water.renderParticleHighlights"}, {"equals", true}}})});
+
+	// ── Water / Surface + Trails ──────────────────────────────────────────────
+
+	addFloat("water.wetnessDepositAmount", ControlKeys::kWaterWetnessDepositAmount, "Wetness Deposit", 0.f, 0.5f, 0.001f, "Water / Surface + Trails", {"water"});
+	applyWaterUi(out.back(), {"surfaceTrails", "Surface + Trails", 40, 10, "slider", "full", false,
+	    "How much wetness each particle leaves behind. Lower values make faint trails; higher values build visible wet areas."});
+
+	addFloat("water.wetnessDecayRate", ControlKeys::kWaterWetnessDecayRate, "Wetness Decay", 0.9f, 0.9995f, 0.0001f, "Water / Surface + Trails", {"water"});
+	applyWaterUi(out.back(), {"surfaceTrails", "Surface + Trails", 40, 20, "number", "full", false,
+	    "How long wetness remains. Lower values dry faster; higher values keep surfaces wet longer."});
+
+	addFloat("water.wetnessDiffusion", ControlKeys::kWaterWetnessDiffusion, "Wetness Diffusion", 0.f, 0.45f, 0.005f, "Water / Surface + Trails", {"water"});
+	applyWaterUi(out.back(), {"surfaceTrails", "Surface + Trails", 40, 30, "slider", "full", false,
+	    "How much wetness spreads to nearby cells. Lower values stay sharp; higher values blur and pool outward."});
+
+	addFloat("water.wetnessMax", ControlKeys::kWaterWetnessMax, "Wetness Max", 0.25f, 6.f, 0.05f, "Water / Surface + Trails", {"water"});
+	applyWaterUi(out.back(), {"surfaceTrails", "Surface + Trails", 40, 40, "number", "full", true,
+	    "Maximum stored wetness. Lower values cap the effect early; higher values allow stronger accumulation."});
+
+	addFloat("water.poolDepositMultiplier", ControlKeys::kWaterPoolDepositMultiplier, "Pool Deposit Multiplier", 1.f, 6.f, 0.05f, "Water / Surface + Trails", {"water"});
+	applyWaterUi(out.back(), {"surfaceTrails", "Surface + Trails", 40, 50, "number", "full", true,
+	    "Extra wetness deposited by pooled water. Lower values reduce pooling buildup; higher values make pools darken faster."});
+
+	addFloat("water.poolThreshold", ControlKeys::kWaterPoolThreshold, "Pool Threshold", 8.f, 200.f, 1.f, "Water / Surface + Trails", {"water"});
+	applyWaterUi(out.back(), {"surfaceTrails", "Surface + Trails", 40, 60, "number", "full", true,
+	    "Wetness level needed before an area counts as pooled. Lower values pool sooner; higher values require more buildup."});
+
+	addBool("water.wetnessColor.enabled", ControlKeys::kWaterWetnessColorEnabled, "Trail Color", "Water / Surface + Trails", {"water"});
+	applyWaterUi(out.back(), {"surfaceTrails", "Surface + Trails", 40, 70, "toggle", "compact", false,
+	    "Shows colored trails from wet surfaces instead of only particle motion."});
 
 	{
 		WebParamBinding b;
@@ -331,7 +437,9 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router, ControlP
 		b.type      = WebParamType::EnumString;
 		b.schema    = {
 		    {"id", "water.wetnessColor.blendMode"}, {"label", "Blend Mode"}, {"type", "enum"},
-		    {"group", "Water / Wetness"}, {"modes", ofJson::array({"water"})},
+		    {"group", "Water / Surface + Trails"}, {"modes", ofJson::array({"water"})},
+		    {"description", "How trail color blends into existing brightness and water color."},
+		    {"advanced", true},
 		    {"options", ofJson::array({
 		        {{"label", "Off"},              {"value", "0"}},
 		        {{"label", "Weighted Average"}, {"value", "1"}},
@@ -341,10 +449,12 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router, ControlP
 		};
 		b.uiManifest = {
 		    {"id", "water.wetnessColor.blendMode"}, {"path", "water.wetnessColor.blendMode"}, {"scope", "water"},
-		    {"group", "Wetness Color"}, {"label", "Blend Mode"},
-		    {"category", "wetnessColor"}, {"categoryLabel", "Wetness Trail Color"}, {"categoryOrder", 24},
-		    {"order", 2}, {"control", "select"}, {"layout", "full"},
+		    {"group", "Surface + Trails"}, {"label", "Blend Mode"},
+		    {"category", "surfaceTrails"}, {"categoryLabel", "Surface + Trails"}, {"categoryOrder", 40},
+		    {"order", 80}, {"control", "select"}, {"layout", "full"},
 		    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+		    {"advanced", true},
+		    {"description", "How trail color blends into existing brightness and water color."},
 		    {"showWhen", ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})},
 		    {"options", ofJson::array({
 		        {{"label", "Off"},              {"value", "0"}},
@@ -367,139 +477,190 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router, ControlP
 		out.push_back(std::move(b));
 	}
 
-	addFloat("water.wetnessColor.strength", ControlKeys::kWaterWetnessColorStrength, "Trail Strength", 0.f, 2.f, 0.01f, "Water / Wetness", {"water"});
-	out.back().uiManifest = {
-	    {"id", "water.wetnessColor.strength"}, {"path", "water.wetnessColor.strength"}, {"scope", "water"},
-	    {"group", "Wetness Color"}, {"label", "Trail Strength"},
-	    {"category", "wetnessColor"}, {"categoryLabel", "Wetness Trail Color"}, {"categoryOrder", 24},
-	    {"order", 3}, {"control", "number"}, {"layout", "compact"},
-	    {"min", 0.0f}, {"max", 2.0f}, {"step", 0.01f}, {"defaultValue", 1.0f},
-	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
-	    {"showWhen", ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})}
-	};
+	addFloat("water.wetnessColor.strength", ControlKeys::kWaterWetnessColorStrength, "Trail Strength", 0.f, 2.f, 0.01f, "Water / Surface + Trails", {"water"});
+	applyWaterUi(out.back(), {"surfaceTrails", "Surface + Trails", 40, 90, "slider", "full", false,
+	    "Intensity of colored wet trails. Lower values are subtle; higher values make trails vivid.",
+	    ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})});
 
-	addFloat("water.wetnessColor.decayRate", ControlKeys::kWaterWetnessColorDecayRate, "Color Decay Rate", 0.95f, 0.9999f, 0.0001f, "Water / Wetness", {"water"});
-	out.back().uiManifest = {
-	    {"id", "water.wetnessColor.decayRate"}, {"path", "water.wetnessColor.decayRate"}, {"scope", "water"},
-	    {"group", "Wetness Color"}, {"label", "Color Decay Rate"},
-	    {"category", "wetnessColor"}, {"categoryLabel", "Wetness Trail Color"}, {"categoryOrder", 24},
-	    {"order", 4}, {"control", "number"}, {"layout", "compact"},
-	    {"min", 0.95f}, {"max", 0.9999f}, {"step", 0.0001f}, {"defaultValue", 0.994f},
-	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
-	    {"showWhen", ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})}
-	};
+	addFloat("water.wetnessColor.decayRate", ControlKeys::kWaterWetnessColorDecayRate, "Color Decay Rate", 0.95f, 0.9999f, 0.0001f, "Water / Surface + Trails", {"water"});
+	applyWaterUi(out.back(), {"surfaceTrails", "Surface + Trails", 40, 100, "number", "full", true,
+	    "How long trail color remains. Lower values fade faster; higher values persist longer.",
+	    ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})});
 
-	addFloat("water.wetnessColor.diffusion", ControlKeys::kWaterWetnessColorDiffusion, "Color Diffusion", 0.f, 1.f, 0.005f, "Water / Wetness", {"water"});
-	out.back().uiManifest = {
-	    {"id", "water.wetnessColor.diffusion"}, {"path", "water.wetnessColor.diffusion"}, {"scope", "water"},
-	    {"group", "Wetness Color"}, {"label", "Color Diffusion"},
-	    {"category", "wetnessColor"}, {"categoryLabel", "Wetness Trail Color"}, {"categoryOrder", 24},
-	    {"order", 5}, {"control", "number"}, {"layout", "compact"},
-	    {"min", 0.0f}, {"max", 1.0f}, {"step", 0.005f}, {"defaultValue", 0.08f},
-	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
-	    {"showWhen", ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})}
-	};
+	addFloat("water.wetnessColor.diffusion", ControlKeys::kWaterWetnessColorDiffusion, "Color Diffusion", 0.f, 1.f, 0.005f, "Water / Surface + Trails", {"water"});
+	applyWaterUi(out.back(), {"surfaceTrails", "Surface + Trails", 40, 110, "number", "full", true,
+	    "How much trail color spreads. Lower values stay sharp; higher values soften and bleed outward.",
+	    ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})});
 
-	addFloat("water.wetnessColor.saturation", ControlKeys::kWaterWetnessColorSaturation, "Trail Saturation", 0.f, 2.f, 0.01f, "Water / Wetness", {"water"});
-	out.back().uiManifest = {
-	    {"id", "water.wetnessColor.saturation"}, {"path", "water.wetnessColor.saturation"}, {"scope", "water"},
-	    {"group", "Wetness Color"}, {"label", "Trail Saturation"},
-	    {"category", "wetnessColor"}, {"categoryLabel", "Wetness Trail Color"}, {"categoryOrder", 24},
-	    {"order", 6}, {"control", "number"}, {"layout", "compact"},
-	    {"min", 0.0f}, {"max", 2.0f}, {"step", 0.01f}, {"defaultValue", 1.0f},
-	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
-	    {"showWhen", ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})}
-	};
+	addFloat("water.wetnessColor.saturation", ControlKeys::kWaterWetnessColorSaturation, "Trail Saturation", 0.f, 2.f, 0.01f, "Water / Surface + Trails", {"water"});
+	applyWaterUi(out.back(), {"surfaceTrails", "Surface + Trails", 40, 120, "number", "full", true,
+	    "Color richness of wet trails. Lower values are muted; higher values are more saturated.",
+	    ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})});
 
-	addFloat("water.wetnessColor.brightnessLimit", ControlKeys::kWaterWetnessColorBrightnessLimit, "Brightness Limit", 0.2f, 2.f, 0.01f, "Water / Wetness", {"water"});
-	out.back().uiManifest = {
-	    {"id", "water.wetnessColor.brightnessLimit"}, {"path", "water.wetnessColor.brightnessLimit"}, {"scope", "water"},
-	    {"group", "Wetness Color"}, {"label", "Brightness Limit"},
-	    {"category", "wetnessColor"}, {"categoryLabel", "Wetness Trail Color"}, {"categoryOrder", 24},
-	    {"order", 7}, {"control", "number"}, {"layout", "compact"},
-	    {"min", 0.2f}, {"max", 2.0f}, {"step", 0.01f}, {"defaultValue", 1.0f},
-	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
-	    {"showWhen", ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})}
-	};
+	addFloat("water.wetnessColor.brightnessLimit", ControlKeys::kWaterWetnessColorBrightnessLimit, "Brightness Limit", 0.2f, 2.f, 0.01f, "Water / Surface + Trails", {"water"});
+	applyWaterUi(out.back(), {"surfaceTrails", "Surface + Trails", 40, 130, "number", "full", true,
+	    "Caps trail brightness. Lower values prevent blowout; higher values allow brighter glowing trails.",
+	    ofJson::array({{{"path", "water.wetnessColor.enabled"}, {"equals", true}}})});
 
-	// ── Water / Water Field ───────────────────────────────────────────────────
+	// ── Water / Pool + Flow Field ─────────────────────────────────────────────
 
-	addFloat("water.waterDepositAmount", ControlKeys::kWaterWaterDepositAmount, "Water Deposit Amount", 0.f, 0.35f, 0.001f, "Water / Field", {"water"});
-	addFloat("water.waterMax", ControlKeys::kWaterWaterMax, "Water Max", 0.5f, 8.f, 0.05f, "Water / Field", {"water"});
-	addFloat("water.waterEvaporation", ControlKeys::kWaterWaterEvaporation, "Water Evaporation", 0.99f, 0.99995f, 0.00001f, "Water / Field", {"water"});
-	addFloat("water.waterFlow", ControlKeys::kWaterWaterFlow, "Water Flow", 0.05f, 0.55f, 0.005f, "Water / Field", {"water"});
-	addFloat("water.waterHeadGravity", ControlKeys::kWaterWaterHeadGravity, "Water Head Gravity", 0.f, 1.2f, 0.01f, "Water / Field", {"water"});
-	addInt("water.waterFlowIterations", ControlKeys::kWaterWaterFlowIterations, "Water Flow Iterations", 1, 6, "Water / Field", {"water"});
-	addFloat("water.waterLateralDiffusion", ControlKeys::kWaterWaterLateralDiffusion, "Water Lateral Diffusion", 0.f, 0.45f, 0.005f, "Water / Field", {"water"});
-	addFloat("water.waterDepositRadius", ControlKeys::kWaterWaterDepositRadius, "Water Deposit Radius", 0.5f, 5.f, 0.05f, "Water / Field", {"water"});
-	addFloat("water.waterStreamThreshold", ControlKeys::kWaterWaterStreamThreshold, "Water Stream Threshold", 0.f, 3.f, 0.01f, "Water / Field", {"water"});
-	addFloat("water.waterPoolThreshold", ControlKeys::kWaterWaterPoolThreshold, "Water Pool Threshold", 0.01f, 3.f, 0.01f, "Water / Field", {"water"});
-	addFloat("water.waterRenderOpacity", ControlKeys::kWaterWaterRenderOpacity, "Water Render Opacity", 0.1f, 1.5f, 0.01f, "Water / Field", {"water"});
-	addFloat("water.waterRenderBrightness", ControlKeys::kWaterWaterRenderBrightness, "Water Render Brightness", 0.3f, 2.f, 0.01f, "Water / Field", {"water"});
+	addFloat("water.waterDepositAmount", ControlKeys::kWaterWaterDepositAmount, "Field Deposit", 0.f, 0.35f, 0.001f, "Water / Pool + Flow Field", {"water"});
+	applyWaterUi(out.back(), {"poolFlow", "Pool + Flow Field", 50, 10, "slider", "full", false,
+	    "How much water is added to the flow field by particles. Lower values reduce pooling; higher values build water faster."});
+
+	addFloat("water.waterFlow", ControlKeys::kWaterWaterFlow, "Water Flow", 0.05f, 0.55f, 0.005f, "Water / Pool + Flow Field", {"water"});
+	applyWaterUi(out.back(), {"poolFlow", "Pool + Flow Field", 50, 20, "slider", "full", false,
+	    "How quickly accumulated water moves between cells. Lower values stay puddled; higher values flow and spill more."});
+
+	addFloat("water.waterHeadGravity", ControlKeys::kWaterWaterHeadGravity, "Head Gravity", 0.f, 1.2f, 0.01f, "Water / Pool + Flow Field", {"water"});
+	applyWaterUi(out.back(), {"poolFlow", "Pool + Flow Field", 50, 30, "slider", "full", false,
+	    "Downhill pressure for field water. Lower values spread evenly; higher values prefer downward flow."});
+
+	addFloat("water.waterRenderOpacity", ControlKeys::kWaterWaterRenderOpacity, "Render Opacity", 0.1f, 1.5f, 0.01f, "Water / Pool + Flow Field", {"water"});
+	applyWaterUi(out.back(), {"poolFlow", "Pool + Flow Field", 50, 40, "slider", "full", false,
+	    "Opacity of rendered field water. Lower values are transparent; higher values make pools and streams more visible."});
+
+	addFloat("water.waterRenderBrightness", ControlKeys::kWaterWaterRenderBrightness, "Render Brightness", 0.3f, 2.f, 0.01f, "Water / Pool + Flow Field", {"water"});
+	applyWaterUi(out.back(), {"poolFlow", "Pool + Flow Field", 50, 50, "slider", "full", false,
+	    "Brightness of rendered field water. Lower values are dim; higher values glow more strongly."});
+
+	addFloat("water.waterEvaporation", ControlKeys::kWaterWaterEvaporation, "Evaporation", 0.99f, 0.99995f, 0.00001f, "Water / Pool + Flow Field", {"water"});
+	applyWaterUi(out.back(), {"poolFlow", "Pool + Flow Field", 50, 60, "number", "full", true,
+	    "How slowly field water disappears. Lower values dry faster; higher values keep pools around longer."});
+
+	addFloat("water.waterMax", ControlKeys::kWaterWaterMax, "Water Max", 0.5f, 8.f, 0.05f, "Water / Pool + Flow Field", {"water"});
+	applyWaterUi(out.back(), {"poolFlow", "Pool + Flow Field", 50, 70, "number", "full", true,
+	    "Maximum water stored in each field cell. Lower values cap pools early; higher values allow deeper accumulation."});
+
+	addFloat("water.waterLateralDiffusion", ControlKeys::kWaterWaterLateralDiffusion, "Lateral Diffusion", 0.f, 0.45f, 0.005f, "Water / Pool + Flow Field", {"water"});
+	applyWaterUi(out.back(), {"poolFlow", "Pool + Flow Field", 50, 80, "number", "full", true,
+	    "Sideways spreading in the water field. Lower values keep streams narrow; higher values widen pools."});
+
+	addFloat("water.waterDepositRadius", ControlKeys::kWaterWaterDepositRadius, "Deposit Radius", 0.5f, 5.f, 0.05f, "Water / Pool + Flow Field", {"water"});
+	applyWaterUi(out.back(), {"poolFlow", "Pool + Flow Field", 50, 90, "number", "full", true,
+	    "Radius around each particle that receives field water. Lower values are precise; higher values fill a wider area."});
+
+	addInt("water.waterFlowIterations", ControlKeys::kWaterWaterFlowIterations, "Flow Iterations", 1, 6, "Water / Pool + Flow Field", {"water"});
+	applyWaterUi(out.back(), {"poolFlow", "Pool + Flow Field", 50, 100, "number", "full", true,
+	    "Number of flow solver passes per frame. Lower values are cheaper; higher values spread water more smoothly."});
+
+	addFloat("water.waterStreamThreshold", ControlKeys::kWaterWaterStreamThreshold, "Stream Threshold", 0.f, 3.f, 0.01f, "Water / Pool + Flow Field", {"water"});
+	applyWaterUi(out.back(), {"poolFlow", "Pool + Flow Field", 50, 110, "number", "full", true,
+	    "Amount of field water needed before it renders as a stream. Lower values show streams sooner; higher values show only stronger flow."});
+
+	addFloat("water.waterPoolThreshold", ControlKeys::kWaterWaterPoolThreshold, "Pool Threshold", 0.01f, 3.f, 0.01f, "Water / Pool + Flow Field", {"water"});
+	applyWaterUi(out.back(), {"poolFlow", "Pool + Flow Field", 50, 120, "number", "full", true,
+	    "Amount of field water needed before it renders as a pool. Lower values show shallow pools; higher values require deeper buildup."});
 
 	// ── Water / Overflow / Pooling ────────────────────────────────────────────
 
-	addBool("water.overflow.enabled", ControlKeys::kWaterOverflowEnabled, "Overflow Enabled", "Water / Field", {"water"});
+	addBool("water.overflow.enabled", ControlKeys::kWaterOverflowEnabled, "Overflow Enabled", "Water / Pool + Flow Field", {"water"});
 	out.back().uiManifest = {
 	    {"id", "water.overflow.enabled"}, {"path", "water.overflow.enabled"}, {"scope", "water"},
 	    {"label", "Overflow Enabled"}, {"category", "pooling"}, {"categoryLabel", "Pooling"},
-	    {"categoryOrder", 35}, {"order", 10}, {"control", "boolean"}, {"layout", "compact"},
-	    {"defaultValue", true}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})}
+	    {"categoryOrder", 52}, {"order", 10}, {"control", "toggle"}, {"layout", "compact"},
+	    {"defaultValue", true}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"description", "Enables water overflow from full pool cells, letting water spill into adjacent areas."}
 	};
-	addFloat("water.overflow.threshold", ControlKeys::kWaterOverflowThreshold, "Overflow Threshold", 0.1f, 6.f, 0.05f, "Water / Field", {"water"});
+	out.back().schema["description"] = "Enables water overflow from full pool cells, letting water spill into adjacent areas.";
+
+	addFloat("water.overflow.threshold", ControlKeys::kWaterOverflowThreshold, "Overflow Threshold", 0.1f, 6.f, 0.05f, "Water / Pool + Flow Field", {"water"});
 	out.back().uiManifest = {
 	    {"id", "water.overflow.threshold"}, {"path", "water.overflow.threshold"}, {"scope", "water"},
 	    {"label", "Overflow Threshold"}, {"category", "pooling"}, {"categoryLabel", "Pooling"},
-	    {"categoryOrder", 35}, {"order", 20}, {"control", "number"}, {"layout", "full"},
+	    {"categoryOrder", 52}, {"order", 20}, {"control", "number"}, {"layout", "full"},
 	    {"min", 0.1f}, {"max", 6.0f}, {"step", 0.05f}, {"defaultValue", 2.2f},
 	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"description", "Water level at which overflow begins. Lower values spill sooner; higher values require deeper pools before spilling."},
 	    {"showWhen", ofJson::array({{{"path", "water.overflow.enabled"}, {"equals", true}}})}
 	};
-	addFloat("water.overflow.rate", ControlKeys::kWaterOverflowRate, "Overflow Rate", 0.f, 1.5f, 0.01f, "Water / Field", {"water"});
+	out.back().schema["description"] = "Water level at which overflow begins. Lower values spill sooner; higher values require deeper pools before spilling.";
+
+	addFloat("water.overflow.rate", ControlKeys::kWaterOverflowRate, "Overflow Rate", 0.f, 1.5f, 0.01f, "Water / Pool + Flow Field", {"water"});
 	out.back().uiManifest = {
 	    {"id", "water.overflow.rate"}, {"path", "water.overflow.rate"}, {"scope", "water"},
 	    {"label", "Overflow Rate"}, {"category", "pooling"}, {"categoryLabel", "Pooling"},
-	    {"categoryOrder", 35}, {"order", 30}, {"control", "number"}, {"layout", "full"},
+	    {"categoryOrder", 52}, {"order", 30}, {"control", "slider"}, {"layout", "full"},
 	    {"min", 0.0f}, {"max", 1.5f}, {"step", 0.01f}, {"defaultValue", 0.38f},
 	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"description", "How fast water flows out when overflowing. Lower values trickle slowly; higher values flood quickly."},
 	    {"showWhen", ofJson::array({{{"path", "water.overflow.enabled"}, {"equals", true}}})}
 	};
-	addFloat("water.overflow.minRetainedPool", ControlKeys::kWaterOverflowMinRetainedPool, "Min Retained Pool", 0.f, 4.f, 0.05f, "Water / Field", {"water"});
+	out.back().schema["description"] = "How fast water flows out when overflowing. Lower values trickle slowly; higher values flood quickly.";
+
+	addFloat("water.overflow.minRetainedPool", ControlKeys::kWaterOverflowMinRetainedPool, "Min Retained Pool", 0.f, 4.f, 0.05f, "Water / Pool + Flow Field", {"water"});
 	out.back().uiManifest = {
 	    {"id", "water.overflow.minRetainedPool"}, {"path", "water.overflow.minRetainedPool"}, {"scope", "water"},
 	    {"label", "Min Retained Pool"}, {"category", "pooling"}, {"categoryLabel", "Pooling"},
-	    {"categoryOrder", 35}, {"order", 40}, {"control", "number"}, {"layout", "full"},
+	    {"categoryOrder", 52}, {"order", 40}, {"control", "number"}, {"layout", "full"},
 	    {"min", 0.0f}, {"max", 4.0f}, {"step", 0.05f}, {"defaultValue", 1.15f},
-	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"advanced", true}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"description", "Minimum pool water kept after overflow drains. Lower values drain almost completely; higher values keep a base layer."},
 	    {"showWhen", ofJson::array({{{"path", "water.overflow.enabled"}, {"equals", true}}})}
 	};
-	addFloat("water.overflow.downhillBias", ControlKeys::kWaterOverflowDownhillBias, "Downhill Bias", 0.f, 2.f, 0.01f, "Water / Field", {"water"});
+	out.back().schema["description"] = "Minimum pool water kept after overflow drains. Lower values drain almost completely; higher values keep a base layer.";
+	out.back().schema["advanced"] = true;
+
+	addFloat("water.overflow.downhillBias", ControlKeys::kWaterOverflowDownhillBias, "Downhill Bias", 0.f, 2.f, 0.01f, "Water / Pool + Flow Field", {"water"});
 	out.back().uiManifest = {
 	    {"id", "water.overflow.downhillBias"}, {"path", "water.overflow.downhillBias"}, {"scope", "water"},
 	    {"label", "Downhill Bias"}, {"category", "pooling"}, {"categoryLabel", "Pooling"},
-	    {"categoryOrder", 35}, {"order", 50}, {"control", "number"}, {"layout", "full"},
+	    {"categoryOrder", 52}, {"order", 50}, {"control", "slider"}, {"layout", "full"},
 	    {"min", 0.0f}, {"max", 2.0f}, {"step", 0.01f}, {"defaultValue", 0.65f},
-	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"advanced", true}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"description", "How much overflow prefers to flow downhill. Lower values spread in all directions; higher values strongly prefer lower areas."},
 	    {"showWhen", ofJson::array({{{"path", "water.overflow.enabled"}, {"equals", true}}})}
 	};
-	addFloat("water.overflow.edgeSpillBias", ControlKeys::kWaterOverflowEdgeSpillBias, "Edge Spill Bias", 0.f, 2.f, 0.01f, "Water / Field", {"water"});
+	out.back().schema["description"] = "How much overflow prefers to flow downhill. Lower values spread in all directions; higher values strongly prefer lower areas.";
+	out.back().schema["advanced"] = true;
+
+	addFloat("water.overflow.edgeSpillBias", ControlKeys::kWaterOverflowEdgeSpillBias, "Edge Spill Bias", 0.f, 2.f, 0.01f, "Water / Pool + Flow Field", {"water"});
 	out.back().uiManifest = {
 	    {"id", "water.overflow.edgeSpillBias"}, {"path", "water.overflow.edgeSpillBias"}, {"scope", "water"},
 	    {"label", "Edge Spill Bias"}, {"category", "pooling"}, {"categoryLabel", "Pooling"},
-	    {"categoryOrder", 35}, {"order", 60}, {"control", "number"}, {"layout", "full"},
+	    {"categoryOrder", 52}, {"order", 60}, {"control", "slider"}, {"layout", "full"},
 	    {"min", 0.0f}, {"max", 2.0f}, {"step", 0.01f}, {"defaultValue", 0.35f},
-	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"advanced", true}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"description", "How much overflow prefers to spill at surface edges. Lower values ignore edges; higher values push water toward boundaries."},
 	    {"showWhen", ofJson::array({{{"path", "water.overflow.enabled"}, {"equals", true}}})}
 	};
-	addFloat("water.overflow.diffusion", ControlKeys::kWaterOverflowDiffusion, "Overflow Diffusion", 0.f, 0.5f, 0.01f, "Water / Field", {"water"});
+	out.back().schema["description"] = "How much overflow prefers to spill at surface edges. Lower values ignore edges; higher values push water toward boundaries.";
+	out.back().schema["advanced"] = true;
+
+	addFloat("water.overflow.diffusion", ControlKeys::kWaterOverflowDiffusion, "Overflow Diffusion", 0.f, 0.5f, 0.01f, "Water / Pool + Flow Field", {"water"});
 	out.back().uiManifest = {
 	    {"id", "water.overflow.diffusion"}, {"path", "water.overflow.diffusion"}, {"scope", "water"},
 	    {"label", "Overflow Diffusion"}, {"category", "pooling"}, {"categoryLabel", "Pooling"},
-	    {"categoryOrder", 35}, {"order", 70}, {"control", "number"}, {"layout", "full"},
+	    {"categoryOrder", 52}, {"order", 70}, {"control", "number"}, {"layout", "full"},
 	    {"min", 0.0f}, {"max", 0.5f}, {"step", 0.01f}, {"defaultValue", 0.08f},
-	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"advanced", true}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"description", "How much overflow spreads laterally as it flows. Lower values keep spill narrow; higher values fan out."},
 	    {"showWhen", ofJson::array({{{"path", "water.overflow.enabled"}, {"equals", true}}})}
 	};
+	out.back().schema["description"] = "How much overflow spreads laterally as it flows. Lower values keep spill narrow; higher values fan out.";
+	out.back().schema["advanced"] = true;
+
+	// ── Water / Grout + Capture ────────────────────────────────────────────────
+
+	addFloat("water.groutCaptureStrength", ControlKeys::kWaterGroutCaptureStrength, "Grout Capture Strength", 0.f, 1.5f, 0.01f, "Water / Grout + Capture", {"water"});
+	applyWaterUi(out.back(), {"groutCapture", "Grout + Capture", 60, 10, "slider", "full", false,
+	    "How strongly particles are attracted into grout channels. Lower values ignore channels; higher values snap into them."});
+
+	addFloat("water.groutPullForce", ControlKeys::kWaterGroutPullForce, "Grout Pull Force", 0.f, 900.f, 1.f, "Water / Grout + Capture", {"water"});
+	applyWaterUi(out.back(), {"groutCapture", "Grout + Capture", 60, 20, "slider", "full", false,
+	    "Force pulling particles toward nearby grout paths. Lower values feel loose; higher values pull more aggressively."});
+
+	addFloat("water.channelFriction", ControlKeys::kWaterChannelFriction, "Channel Friction", 0.f, 12.f, 0.1f, "Water / Grout + Capture", {"water"});
+	applyWaterUi(out.back(), {"groutCapture", "Grout + Capture", 60, 30, "number", "full", true,
+	    "Friction while moving through channels. Lower values flow freely; higher values slow and collect."});
+
+	addFloat("water.captureThreshold", ControlKeys::kWaterCaptureThreshold, "Capture Threshold", 0.f, 0.55f, 0.005f, "Water / Grout + Capture", {"water"});
+	applyWaterUi(out.back(), {"groutCapture", "Grout + Capture", 60, 40, "number", "full", true,
+	    "How close a particle must be before capture takes effect. Lower values capture more easily; higher values require stronger alignment."});
+
+	addFloat("water.escapeChance", ControlKeys::kWaterEscapeChance, "Escape Chance", 0.f, 0.2f, 0.001f, "Water / Grout + Capture", {"water"});
+	applyWaterUi(out.back(), {"groutCapture", "Grout + Capture", 60, 50, "number", "full", true,
+	    "Chance that captured particles break free. Lower values stay locked; higher values produce more wandering."});
 
 	// ── Tron ──────────────────────────────────────────────────────────────────
 
