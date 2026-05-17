@@ -89,6 +89,13 @@ void ControlPanel::setup(PresetManager & presets) {
 	waterFieldGroup.add(pWaterPoolThreshold);
 	waterFieldGroup.add(pWaterRenderOpacity);
 	waterFieldGroup.add(pWaterRenderBrightness);
+	waterFieldGroup.add(pWaterOverflowEnabled);
+	waterFieldGroup.add(pWaterOverflowThreshold);
+	waterFieldGroup.add(pWaterOverflowRate);
+	waterFieldGroup.add(pWaterOverflowMinRetainedPool);
+	waterFieldGroup.add(pWaterOverflowDownhillBias);
+	waterFieldGroup.add(pWaterOverflowEdgeSpillBias);
+	waterFieldGroup.add(pWaterOverflowDiffusion);
 
 	colorGroup.setName("Color");
 	colorGroup.add(pColorEnabled);

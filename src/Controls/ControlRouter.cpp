@@ -136,6 +136,14 @@ void ControlRouter::pullStateFromPanel() {
 	state_.waterWaterRenderOpacity = g.pWaterRenderOpacity.get();
 	state_.waterWaterRenderBrightness = g.pWaterRenderBrightness.get();
 
+	state_.waterOverflowEnabled = g.pWaterOverflowEnabled.get();
+	state_.waterOverflowThreshold = g.pWaterOverflowThreshold.get();
+	state_.waterOverflowRate = g.pWaterOverflowRate.get();
+	state_.waterOverflowMinRetainedPool = g.pWaterOverflowMinRetainedPool.get();
+	state_.waterOverflowDownhillBias = g.pWaterOverflowDownhillBias.get();
+	state_.waterOverflowEdgeSpillBias = g.pWaterOverflowEdgeSpillBias.get();
+	state_.waterOverflowDiffusion = g.pWaterOverflowDiffusion.get();
+
 	state_.waterColorEnabled = g.pColorEnabled.get();
 	state_.waterColorSpawnEnabled = g.pColorSpawnEnabled.get();
 	state_.waterColorSpawnWeight = g.pColorSpawnWeight.get();
@@ -347,6 +355,14 @@ void ControlRouter::syncStateFromPanelTrackingChanges() {
 	sf(ControlKeys::kWaterWaterPoolThreshold, g.pWaterPoolThreshold.get(), state_.waterWaterPoolThreshold);
 	sf(ControlKeys::kWaterWaterRenderOpacity, g.pWaterRenderOpacity.get(), state_.waterWaterRenderOpacity);
 	sf(ControlKeys::kWaterWaterRenderBrightness, g.pWaterRenderBrightness.get(), state_.waterWaterRenderBrightness);
+
+	sb(ControlKeys::kWaterOverflowEnabled, g.pWaterOverflowEnabled.get(), state_.waterOverflowEnabled);
+	sf(ControlKeys::kWaterOverflowThreshold, g.pWaterOverflowThreshold.get(), state_.waterOverflowThreshold);
+	sf(ControlKeys::kWaterOverflowRate, g.pWaterOverflowRate.get(), state_.waterOverflowRate);
+	sf(ControlKeys::kWaterOverflowMinRetainedPool, g.pWaterOverflowMinRetainedPool.get(), state_.waterOverflowMinRetainedPool);
+	sf(ControlKeys::kWaterOverflowDownhillBias, g.pWaterOverflowDownhillBias.get(), state_.waterOverflowDownhillBias);
+	sf(ControlKeys::kWaterOverflowEdgeSpillBias, g.pWaterOverflowEdgeSpillBias.get(), state_.waterOverflowEdgeSpillBias);
+	sf(ControlKeys::kWaterOverflowDiffusion, g.pWaterOverflowDiffusion.get(), state_.waterOverflowDiffusion);
 
 	sb(ControlKeys::kWaterColorEnabled, g.pColorEnabled.get(), state_.waterColorEnabled);
 	sb(ControlKeys::kWaterColorSpawnEnabled, g.pColorSpawnEnabled.get(), state_.waterColorSpawnEnabled);
@@ -618,6 +634,24 @@ bool ControlRouter::setFloat(const std::string & key, float value, ControlSource
 	}
 	if(key == ControlKeys::kWaterWaterRenderBrightness) {
 		return applyFloat(key, value, g.pWaterRenderBrightness, state_.waterWaterRenderBrightness, source);
+	}
+	if(key == ControlKeys::kWaterOverflowThreshold) {
+		return applyFloat(key, value, g.pWaterOverflowThreshold, state_.waterOverflowThreshold, source);
+	}
+	if(key == ControlKeys::kWaterOverflowRate) {
+		return applyFloat(key, value, g.pWaterOverflowRate, state_.waterOverflowRate, source);
+	}
+	if(key == ControlKeys::kWaterOverflowMinRetainedPool) {
+		return applyFloat(key, value, g.pWaterOverflowMinRetainedPool, state_.waterOverflowMinRetainedPool, source);
+	}
+	if(key == ControlKeys::kWaterOverflowDownhillBias) {
+		return applyFloat(key, value, g.pWaterOverflowDownhillBias, state_.waterOverflowDownhillBias, source);
+	}
+	if(key == ControlKeys::kWaterOverflowEdgeSpillBias) {
+		return applyFloat(key, value, g.pWaterOverflowEdgeSpillBias, state_.waterOverflowEdgeSpillBias, source);
+	}
+	if(key == ControlKeys::kWaterOverflowDiffusion) {
+		return applyFloat(key, value, g.pWaterOverflowDiffusion, state_.waterOverflowDiffusion, source);
 	}
 	if(key == ControlKeys::kRenderGlobalBrightness) {
 		return applyFloat(key, value, g.pPolishGlobalBrightness, state_.renderGlobalBrightness, source);
@@ -1086,6 +1120,9 @@ bool ControlRouter::setBool(const std::string & key, bool value, ControlSource s
 	if(key == ControlKeys::kWaterColorCollisionEnabled) {
 		return applyBool(key, value, g.pColorCollisionEnabled, state_.waterColorCollisionEnabled, source);
 	}
+	if(key == ControlKeys::kWaterOverflowEnabled) {
+		return applyBool(key, value, g.pWaterOverflowEnabled, state_.waterOverflowEnabled, source);
+	}
 	(void)value;
 	(void)source;
 	return false;
@@ -1494,6 +1531,24 @@ float ControlRouter::getFloat(const std::string & key) const {
 	if(key == ControlKeys::kWaterColorCollisionDecay) {
 		return state_.waterColorCollisionDecay;
 	}
+	if(key == ControlKeys::kWaterOverflowThreshold) {
+		return state_.waterOverflowThreshold;
+	}
+	if(key == ControlKeys::kWaterOverflowRate) {
+		return state_.waterOverflowRate;
+	}
+	if(key == ControlKeys::kWaterOverflowMinRetainedPool) {
+		return state_.waterOverflowMinRetainedPool;
+	}
+	if(key == ControlKeys::kWaterOverflowDownhillBias) {
+		return state_.waterOverflowDownhillBias;
+	}
+	if(key == ControlKeys::kWaterOverflowEdgeSpillBias) {
+		return state_.waterOverflowEdgeSpillBias;
+	}
+	if(key == ControlKeys::kWaterOverflowDiffusion) {
+		return state_.waterOverflowDiffusion;
+	}
 	return 0.f;
 }
 
@@ -1636,6 +1691,9 @@ bool ControlRouter::getBool(const std::string & key) const {
 	}
 	if(key == ControlKeys::kWaterColorCollisionEnabled) {
 		return state_.waterColorCollisionEnabled;
+	}
+	if(key == ControlKeys::kWaterOverflowEnabled) {
+		return state_.waterOverflowEnabled;
 	}
 	return false;
 }

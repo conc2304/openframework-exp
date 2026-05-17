@@ -437,6 +437,70 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router, ControlP
 	addFloat("water.waterRenderOpacity", ControlKeys::kWaterWaterRenderOpacity, "Water Render Opacity", 0.1f, 1.5f, 0.01f, "Water / Field", {"water"});
 	addFloat("water.waterRenderBrightness", ControlKeys::kWaterWaterRenderBrightness, "Water Render Brightness", 0.3f, 2.f, 0.01f, "Water / Field", {"water"});
 
+	// ── Water / Overflow / Pooling ────────────────────────────────────────────
+
+	addBool("water.overflow.enabled", ControlKeys::kWaterOverflowEnabled, "Overflow Enabled", "Water / Field", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.overflow.enabled"}, {"path", "water.overflow.enabled"}, {"scope", "water"},
+	    {"label", "Overflow Enabled"}, {"category", "pooling"}, {"categoryLabel", "Pooling"},
+	    {"categoryOrder", 35}, {"order", 10}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", true}, {"placement", "modePanel"}, {"modes", ofJson::array({"water"})}
+	};
+	addFloat("water.overflow.threshold", ControlKeys::kWaterOverflowThreshold, "Overflow Threshold", 0.1f, 6.f, 0.05f, "Water / Field", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.overflow.threshold"}, {"path", "water.overflow.threshold"}, {"scope", "water"},
+	    {"label", "Overflow Threshold"}, {"category", "pooling"}, {"categoryLabel", "Pooling"},
+	    {"categoryOrder", 35}, {"order", 20}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.1f}, {"max", 6.0f}, {"step", 0.05f}, {"defaultValue", 2.2f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.overflow.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.overflow.rate", ControlKeys::kWaterOverflowRate, "Overflow Rate", 0.f, 1.5f, 0.01f, "Water / Field", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.overflow.rate"}, {"path", "water.overflow.rate"}, {"scope", "water"},
+	    {"label", "Overflow Rate"}, {"category", "pooling"}, {"categoryLabel", "Pooling"},
+	    {"categoryOrder", 35}, {"order", 30}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 1.5f}, {"step", 0.01f}, {"defaultValue", 0.38f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.overflow.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.overflow.minRetainedPool", ControlKeys::kWaterOverflowMinRetainedPool, "Min Retained Pool", 0.f, 4.f, 0.05f, "Water / Field", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.overflow.minRetainedPool"}, {"path", "water.overflow.minRetainedPool"}, {"scope", "water"},
+	    {"label", "Min Retained Pool"}, {"category", "pooling"}, {"categoryLabel", "Pooling"},
+	    {"categoryOrder", 35}, {"order", 40}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 4.0f}, {"step", 0.05f}, {"defaultValue", 1.15f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.overflow.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.overflow.downhillBias", ControlKeys::kWaterOverflowDownhillBias, "Downhill Bias", 0.f, 2.f, 0.01f, "Water / Field", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.overflow.downhillBias"}, {"path", "water.overflow.downhillBias"}, {"scope", "water"},
+	    {"label", "Downhill Bias"}, {"category", "pooling"}, {"categoryLabel", "Pooling"},
+	    {"categoryOrder", 35}, {"order", 50}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 2.0f}, {"step", 0.01f}, {"defaultValue", 0.65f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.overflow.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.overflow.edgeSpillBias", ControlKeys::kWaterOverflowEdgeSpillBias, "Edge Spill Bias", 0.f, 2.f, 0.01f, "Water / Field", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.overflow.edgeSpillBias"}, {"path", "water.overflow.edgeSpillBias"}, {"scope", "water"},
+	    {"label", "Edge Spill Bias"}, {"category", "pooling"}, {"categoryLabel", "Pooling"},
+	    {"categoryOrder", 35}, {"order", 60}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 2.0f}, {"step", 0.01f}, {"defaultValue", 0.35f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.overflow.enabled"}, {"equals", true}}})}
+	};
+	addFloat("water.overflow.diffusion", ControlKeys::kWaterOverflowDiffusion, "Overflow Diffusion", 0.f, 0.5f, 0.01f, "Water / Field", {"water"});
+	out.back().uiManifest = {
+	    {"id", "water.overflow.diffusion"}, {"path", "water.overflow.diffusion"}, {"scope", "water"},
+	    {"label", "Overflow Diffusion"}, {"category", "pooling"}, {"categoryLabel", "Pooling"},
+	    {"categoryOrder", 35}, {"order", 70}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0.0f}, {"max", 0.5f}, {"step", 0.01f}, {"defaultValue", 0.08f},
+	    {"placement", "modePanel"}, {"modes", ofJson::array({"water"})},
+	    {"showWhen", ofJson::array({{{"path", "water.overflow.enabled"}, {"equals", true}}})}
+	};
+
 	// ── Tron ──────────────────────────────────────────────────────────────────
 
 	addInt("tron.agentCount", ControlKeys::kTronAgentCount, "Agent Count", 0, 600, "Tron", {"tron"});

@@ -108,6 +108,15 @@ public:
 	ofParameter<float> pWaterRenderOpacity {"waterRenderOpacity", 0.95f, 0.1f, 1.5f};
 	ofParameter<float> pWaterRenderBrightness {"waterBrightness", 1.15f, 0.3f, 2.f};
 
+	// Water — overflow / pooling
+	ofParameter<bool>  pWaterOverflowEnabled        {"waterOverflowEnabled",     true};
+	ofParameter<float> pWaterOverflowThreshold       {"waterOverflowThreshold",   2.2f,  0.1f, 6.f};
+	ofParameter<float> pWaterOverflowRate            {"waterOverflowRate",        0.38f, 0.f,  1.5f};
+	ofParameter<float> pWaterOverflowMinRetainedPool {"waterOverflowRetain",      1.15f, 0.f,  4.f};
+	ofParameter<float> pWaterOverflowDownhillBias    {"waterOverflowDownhill",    0.65f, 0.f,  2.f};
+	ofParameter<float> pWaterOverflowEdgeSpillBias   {"waterOverflowEdgeSpill",   0.35f, 0.f,  2.f};
+	ofParameter<float> pWaterOverflowDiffusion       {"waterOverflowDiffusion",   0.08f, 0.f,  0.5f};
+
 	// Water — particle color system (scalar params routed; gradients stored as raw JSON).
 	ofParameter<bool>  pColorEnabled           {"colorEnabled",         false};
 	ofParameter<bool>  pColorSpawnEnabled       {"colorSpawnEnabled",    true};

@@ -227,6 +227,104 @@ void WaterField::lateralDiffuse(float dt, const WaterFieldParams & params) {
 	}
 }
 
+bool WaterField::hasOpenNeighbor(int x, int y) const {
+	const int dirs[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+	for(int k = 0; k < 4; ++k) {
+		const int nx = x + dirs[k][0];
+		const int ny = y + dirs[k][1];
+		if(nx < 0 || ny < 0 || nx >= cellW || ny >= cellH) {
+			return true;
+		}
+		if(!passable[static_cast<std::size_t>(idx2d(cellW, nx, ny))]) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void WaterField::pressureOverflow(float dt, const WaterFieldParams & params) {
+	if(!params.waterOverflowEnabled || amount.empty()) {
+		return;
+	}
+	std::fill(flowDelta.begin(), flowDelta.end(), 0.f);
+
+	const int dirs[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+	const float retain = std::max(0.f, params.waterMinRetainedPool);
+	const float threshold = std::max(retain, params.waterOverflowThreshold);
+	const float rate = clampf(params.waterOverflowRate * dt * 60.f, 0.f, 0.85f);
+
+	for(int y = 0; y < cellH; ++y) {
+		for(int x = 0; x < cellW; ++x) {
+			const std::size_t i = static_cast<std::size_t>(idx2d(cellW, x, y));
+			if(!passable[i]) {
+				continue;
+			}
+			const float ai = amount[i];
+			if(ai <= threshold) {
+				continue;
+			}
+			float movable = (ai - threshold) * rate;
+			movable = std::min(movable, std::max(0.f, ai - retain));
+			if(movable <= 1e-7f) {
+				continue;
+			}
+
+			int js[4];
+			float scores[4];
+			int count = 0;
+			float scoreSum = 0.f;
+
+			for(int k = 0; k < 4; ++k) {
+				const int nx = x + dirs[k][0];
+				const int ny = y + dirs[k][1];
+				if(nx < 0 || ny < 0 || nx >= cellW || ny >= cellH) {
+					continue;
+				}
+				const int j = idx2d(cellW, nx, ny);
+				if(!passable[static_cast<std::size_t>(j)]) {
+					continue;
+				}
+				float score = std::max(0.f, ai - amount[static_cast<std::size_t>(j)]);
+				if(ny > y) {
+					score += std::max(0.f, params.waterDownhillBias);
+				}
+				if(hasOpenNeighbor(nx, ny)) {
+					score += std::max(0.f, params.waterEdgeSpillBias);
+				}
+				if(score <= 1e-6f) {
+					continue;
+				}
+				js[count] = j;
+				scores[count] = score;
+				scoreSum += score;
+				++count;
+			}
+
+			if(count == 0 || scoreSum <= 1e-6f) {
+				continue;
+			}
+			flowDelta[i] -= movable;
+			for(int n = 0; n < count; ++n) {
+				flowDelta[static_cast<std::size_t>(js[n])] += movable * (scores[n] / scoreSum);
+			}
+		}
+	}
+
+	for(std::size_t i = 0; i < amount.size(); ++i) {
+		if(!passable[i]) {
+			amount[i] = 0.f;
+		} else {
+			amount[i] = std::max(0.f, amount[i] + flowDelta[i]);
+		}
+	}
+
+	if(params.waterOverflowDiffusion > 1e-6f) {
+		WaterFieldParams p = params;
+		p.waterLateralDiffusion = params.waterOverflowDiffusion;
+		lateralDiffuse(dt, p);
+	}
+}
+
 void WaterField::clampMax(const WaterFieldParams & params) {
 	const float cap = std::max(1e-4f, params.waterMax);
 	for(float & c: amount) {
@@ -257,6 +355,7 @@ void WaterField::advance(float dt, const WaterFieldParams & params, const Wetnes
 		flowStepJacobi(params, dt);
 	}
 	lateralDiffuse(dt, params);
+	pressureOverflow(dt, params);
 	clampMax(params);
 	displayNormInv = 1.f / std::max(1e-4f, params.waterMax);
 

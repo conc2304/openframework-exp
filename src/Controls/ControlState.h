@@ -62,6 +62,15 @@ struct ControlState {
 	float waterWaterRenderOpacity = 0.95f;
 	float waterWaterRenderBrightness = 1.15f;
 
+	// Water — overflow / pooling
+	bool waterOverflowEnabled = true;
+	float waterOverflowThreshold = 2.2f;
+	float waterOverflowRate = 0.38f;
+	float waterOverflowMinRetainedPool = 1.15f;
+	float waterOverflowDownhillBias = 0.65f;
+	float waterOverflowEdgeSpillBias = 0.35f;
+	float waterOverflowDiffusion = 0.08f;
+
 	// Water — wetness color system
 	bool waterWetnessColorEnabled = false;
 	int waterWetnessColorBlendMode = 1;   // WeightedAverage

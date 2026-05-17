@@ -289,6 +289,13 @@ void ofApp::update() {
   waterParams.waterBrightness = cs.waterWaterRenderBrightness;
   waterParams.poolDepositMultiplier = cs.waterPoolDepositMultiplier;
   waterParams.poolThreshold = cs.waterPoolThreshold;
+  waterParams.waterOverflowEnabled = cs.waterOverflowEnabled;
+  waterParams.waterOverflowThreshold = cs.waterOverflowThreshold;
+  waterParams.waterOverflowRate = cs.waterOverflowRate;
+  waterParams.waterMinRetainedPool = cs.waterOverflowMinRetainedPool;
+  waterParams.waterDownhillBias = cs.waterOverflowDownhillBias;
+  waterParams.waterEdgeSpillBias = cs.waterOverflowEdgeSpillBias;
+  waterParams.waterOverflowDiffusion = cs.waterOverflowDiffusion;
 
   const float cyanMix = glm::clamp(cs.renderWaterCyanMix, 0.f, 1.f);
   waterParams.waterColorDeep =

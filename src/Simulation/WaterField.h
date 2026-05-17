@@ -38,6 +38,15 @@ struct WaterFieldParams {
 	float waterStreamAlphaCurve = 1.22f;
 	/// Multiplies final RGB after palette (global polish / projection tuning).
 	float displayBrightnessMul = 1.f;
+
+	// Stylized pooling / overflow
+	bool waterOverflowEnabled = true;
+	float waterOverflowThreshold = 2.2f;
+	float waterOverflowRate = 0.38f;
+	float waterMinRetainedPool = 1.15f;
+	float waterDownhillBias = 0.65f;
+	float waterEdgeSpillBias = 0.35f;
+	float waterOverflowDiffusion = 0.08f;
 };
 
 /// Low-res `waterAmount[x,y]`: accumulates carrier deposits, then flows to form streams and pools.
@@ -98,6 +107,8 @@ private:
 	void rebuildPassable(const ofPixels * collision, int mapWidth, int mapHeight);
 	void flowStepJacobi(const WaterFieldParams & params, float dt);
 	void lateralDiffuse(float dt, const WaterFieldParams & params);
+	void pressureOverflow(float dt, const WaterFieldParams & params);
+	bool hasOpenNeighbor(int x, int y) const;
 	void clampMax(const WaterFieldParams & params);
 	void markPeakFromScan();
 };

@@ -66,6 +66,15 @@ inline constexpr char kWaterWaterPoolThreshold[] = "water.waterPoolThreshold";
 inline constexpr char kWaterWaterRenderOpacity[] = "water.waterRenderOpacity";
 inline constexpr char kWaterWaterRenderBrightness[] = "water.waterRenderBrightness";
 
+// --- Water / overflow / pooling ---
+inline constexpr char kWaterOverflowEnabled[]        = "water.overflow.enabled";
+inline constexpr char kWaterOverflowThreshold[]      = "water.overflow.threshold";
+inline constexpr char kWaterOverflowRate[]           = "water.overflow.rate";
+inline constexpr char kWaterOverflowMinRetainedPool[] = "water.overflow.minRetainedPool";
+inline constexpr char kWaterOverflowDownhillBias[]   = "water.overflow.downhillBias";
+inline constexpr char kWaterOverflowEdgeSpillBias[]  = "water.overflow.edgeSpillBias";
+inline constexpr char kWaterOverflowDiffusion[]      = "water.overflow.diffusion";
+
 // --- Water / wetness color ---
 inline constexpr char kWaterWetnessColorEnabled[]          = "water.wetnessColor.enabled";
 inline constexpr char kWaterWetnessColorBlendMode[]        = "water.wetnessColor.blendMode";
