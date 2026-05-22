@@ -92,7 +92,7 @@ private:
 	// Preset handlers
 	void handleGetPresets(struct mg_connection * conn, const std::string & requestId);
 	void handleLoadPreset(struct mg_connection * conn, const ofJson & root, const std::string & requestId);
-	void broadcastPresetLoaded(const std::string & presetId);
+	void broadcastPresetLoaded(const std::string & presetId, const std::string & mode = {}, bool switchedMode = false);
 
 	// Simulation reset
 	void handleResetSimulation(struct mg_connection * conn, const std::string & requestId);

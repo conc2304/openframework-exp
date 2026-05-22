@@ -27,7 +27,9 @@ inline constexpr char kWaterSpawnJitter[] = "water.spawnJitter";
 inline constexpr char kWaterMinParticleLife[] = "water.minParticleLife";
 inline constexpr char kWaterMaxParticleLife[] = "water.maxParticleLife";
 inline constexpr char kWaterSpawnRate[] = "water.spawnRate";
-inline constexpr char kWaterGravity[] = "water.gravity";
+inline constexpr char kWaterGravity[]  = "water.gravity";   ///< Legacy key — kept for preset back-compat (load only).
+inline constexpr char kWaterGravityX[] = "water.gravityX";
+inline constexpr char kWaterGravityY[] = "water.gravityY";
 inline constexpr char kWaterDrag[] = "water.drag";
 inline constexpr char kWaterParticleSize[] = "water.particleSize";
 inline constexpr char kWaterParticleAlpha[] = "water.particleAlpha";
@@ -237,6 +239,6 @@ inline constexpr char kInkColorG[] = "ink.colorG";
 inline constexpr char kInkColorB[] = "ink.colorB";
 
 /// Number of distinct router keys (for diagnostics; keep in sync with setFloat/setInt/setBool branches).
-inline constexpr std::size_t kRoutedKeyCount = 190;
+inline constexpr std::size_t kRoutedKeyCount = 191; // +1: gravityX/gravityY replaces gravity
 
 } // namespace ControlKeys

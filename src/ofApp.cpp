@@ -240,7 +240,8 @@ void ofApp::update() {
 
   ParticleTunables tunables;
   tunables.spawnRate = cs.waterSpawnRate;
-  tunables.gravity = cs.waterGravity;
+  tunables.gravityX = cs.waterGravityX;
+  tunables.gravityY = cs.waterGravityY;
   tunables.particleSize = cs.waterParticleSize;
   tunables.drag = cs.waterDrag;
   tunables.driftAmount = cs.waterDriftAmount;
@@ -826,7 +827,7 @@ void ofApp::drawDebugOverlay() {
   ss << "Particles: " << particles.activeCount() << " / "
      << particles.poolSize() << " active | spawn "
      << ofToString(rc.waterSpawnRate, 1) << "/s | g "
-     << ofToString(rc.waterGravity, 0) << "\n";
+     << ofToString(rc.waterGravityX, 0) << "," << ofToString(rc.waterGravityY, 0) << "\n";
   ss << "Router water.particleSize (sim radius): "
      << ofToString(rc.waterParticleSize, 2) << "\n";
   ss << "Particle life (s): min " << ofToString(rc.waterMinParticleLife, 1)

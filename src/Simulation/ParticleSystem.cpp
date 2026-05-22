@@ -460,7 +460,8 @@ void ParticleSystem::update(float dt,
 			p.velocity.x += rngSigned(rngState) * drift * driftScale * dt;
 		}
 
-		p.velocity.y += tunables.gravity * dt;
+		p.velocity.x += tunables.gravityX * dt;
+		p.velocity.y += tunables.gravityY * dt;
 		if(cap > 0.f) {
 			p.velocity.y += 155.f * cap * dt;
 		}

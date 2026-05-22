@@ -49,7 +49,10 @@ public:
 	ofParameter<float> pMaxParticleLife {"maxParticleLife", 10.f, 0.5f, 90.f};
 
 	ofParameter<float> pSpawnRate {"spawnRate", 72.f, 0.f, 220.f};
-	ofParameter<float> pGravity {"gravity", 520.f, 80.f, 1400.f};
+	/// Horizontal gravity component. Positive = right, negative = left.
+	ofParameter<float> pGravityX {"gravityX", 0.f, -1400.f, 1400.f};
+	/// Vertical gravity component. Positive = down, negative = up.
+	ofParameter<float> pGravityY {"gravityY", 520.f, -1400.f, 1400.f};
 	/// Sim-space radius; renderer maps to screen pixels (see ParticleSystem::draw).
 	ofParameter<float> pParticleSize {"particleSize", 3.5f, 0.5f, 14.f};
 	/// 0–1; subtle carrier highlights (simulation size `particleSize` is unchanged).

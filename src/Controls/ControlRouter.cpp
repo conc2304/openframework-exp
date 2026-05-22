@@ -90,7 +90,8 @@ void ControlRouter::pullStateFromPanel() {
 	state_.waterMinParticleLife = g.pMinParticleLife.get();
 	state_.waterMaxParticleLife = g.pMaxParticleLife.get();
 	state_.waterSpawnRate = g.pSpawnRate.get();
-	state_.waterGravity = g.pGravity.get();
+	state_.waterGravityX = g.pGravityX.get();
+	state_.waterGravityY = g.pGravityY.get();
 	state_.waterDrag = g.pDrag.get();
 	state_.waterParticleSize = g.pParticleSize.get();
 	state_.waterParticleAlpha = g.pParticleAlpha.get();
@@ -310,7 +311,8 @@ void ControlRouter::syncStateFromPanelTrackingChanges() {
 	sf(ControlKeys::kWaterMinParticleLife, g.pMinParticleLife.get(), state_.waterMinParticleLife);
 	sf(ControlKeys::kWaterMaxParticleLife, g.pMaxParticleLife.get(), state_.waterMaxParticleLife);
 	sf(ControlKeys::kWaterSpawnRate, g.pSpawnRate.get(), state_.waterSpawnRate);
-	sf(ControlKeys::kWaterGravity, g.pGravity.get(), state_.waterGravity);
+	sf(ControlKeys::kWaterGravityX, g.pGravityX.get(), state_.waterGravityX);
+	sf(ControlKeys::kWaterGravityY, g.pGravityY.get(), state_.waterGravityY);
 	sf(ControlKeys::kWaterDrag, g.pDrag.get(), state_.waterDrag);
 	sf(ControlKeys::kWaterParticleSize, g.pParticleSize.get(), state_.waterParticleSize);
 	sf(ControlKeys::kWaterParticleAlpha, g.pParticleAlpha.get(), state_.waterParticleAlpha);
@@ -524,8 +526,11 @@ bool ControlRouter::setFloat(const std::string & key, float value, ControlSource
 	if(key == ControlKeys::kWaterSpawnRate) {
 		return applyFloat(key, value, g.pSpawnRate, state_.waterSpawnRate, source);
 	}
-	if(key == ControlKeys::kWaterGravity) {
-		return applyFloat(key, value, g.pGravity, state_.waterGravity, source);
+	if(key == ControlKeys::kWaterGravityX) {
+		return applyFloat(key, value, g.pGravityX, state_.waterGravityX, source);
+	}
+	if(key == ControlKeys::kWaterGravityY) {
+		return applyFloat(key, value, g.pGravityY, state_.waterGravityY, source);
 	}
 	if(key == ControlKeys::kWaterDrag) {
 		return applyFloat(key, value, g.pDrag, state_.waterDrag, source);
@@ -1144,8 +1149,11 @@ float ControlRouter::getFloat(const std::string & key) const {
 	if(key == ControlKeys::kWaterSpawnRate) {
 		return state_.waterSpawnRate;
 	}
-	if(key == ControlKeys::kWaterGravity) {
-		return state_.waterGravity;
+	if(key == ControlKeys::kWaterGravityX) {
+		return state_.waterGravityX;
+	}
+	if(key == ControlKeys::kWaterGravityY) {
+		return state_.waterGravityY;
 	}
 	if(key == ControlKeys::kWaterDrag) {
 		return state_.waterDrag;

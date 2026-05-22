@@ -360,8 +360,15 @@ void WebControlServer::broadcastProjectionChanged() {
 	broadcastJson({{"type", "projectionChanged"}, {"projection", buildProjectionJson()}});
 }
 
-void WebControlServer::broadcastPresetLoaded(const std::string & presetId) {
-	broadcastJson({{"type", "presetLoaded"}, {"presetId", presetId}});
+void WebControlServer::broadcastPresetLoaded(const std::string & presetId, const std::string & mode, bool switchedMode) {
+	ofJson msg = {{"type", "presetLoaded"}, {"presetId", presetId}};
+	if(!mode.empty()) {
+		msg["mode"] = mode;
+	}
+	if(switchedMode) {
+		msg["switchedMode"] = true;
+	}
+	broadcastJson(msg);
 }
 
 ofJson WebControlServer::buildProjectionJson() const {
@@ -792,11 +799,47 @@ void WebControlServer::handleLoadPreset(struct mg_connection * conn, const ofJso
 		return;
 	}
 	const std::string presetId = root["presetId"].get<std::string>();
+	const bool switchMode = root.contains("switchMode") && root["switchMode"].is_boolean() && root["switchMode"].get<bool>();
+
+	// Resolve preset metadata before applying so we can validate mode and detect switches.
+	std::string presetMode;
+	bool presetFound = false;
+	for(const auto & m : presetManager_->getPresetMetadata()) {
+		if(m.id == presetId) {
+			presetMode = m.mode;
+			presetFound = true;
+			break;
+		}
+	}
+	if(!presetFound) {
+		sendAck(conn, requestId, false, "Preset not found");
+		return;
+	}
+
+	// Handle cross-mode switching.
+	bool switchedMode = false;
+	if(switchMode && !presetMode.empty()) {
+		if(!webExperienceModeIsValidName(presetMode)) {
+			sendAck(conn, requestId, false, "Preset has invalid mode: " + presetMode);
+			return;
+		}
+		const std::string currentModeStr = webExperienceModeToString(router_->state().appExperienceMode);
+		if(presetMode != currentModeStr) {
+			const WebParamBinding * modeBinding = findBinding("experienceMode");
+			if(!modeBinding) {
+				sendAck(conn, requestId, false, "Failed to switch mode");
+				return;
+			}
+			modeBinding->apply(ofJson(presetMode));
+			switchedMode = true;
+		}
+	}
+
 	if(!presetManager_->loadPreset(presetId)) {
 		sendAck(conn, requestId, false, "Preset not found");
 		return;
 	}
-	broadcastPresetLoaded(presetId);
+	broadcastPresetLoaded(presetId, presetMode, switchedMode);
 	sendAck(conn, requestId, true);
 }
 

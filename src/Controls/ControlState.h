@@ -23,7 +23,8 @@ struct ControlState {
 	float waterMinParticleLife = 5.f;
 	float waterMaxParticleLife = 10.f;
 	float waterSpawnRate = 72.f;
-	float waterGravity = 520.f;
+	float waterGravityX = 0.f;
+	float waterGravityY = 520.f;
 	float waterDrag = 1.15f;
 	float waterParticleSize = 3.5f;
 	float waterParticleAlpha = 0.2f;

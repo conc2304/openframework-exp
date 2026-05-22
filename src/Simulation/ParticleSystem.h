@@ -54,7 +54,10 @@ struct ParticleGroutMaps {
 /// Runtime tuning for the particle pool (wired from ControlPanel / presets later).
 struct ParticleTunables {
 	float spawnRate = 72.f;
-	float gravity = 520.f;
+	/// Horizontal acceleration (sim units / s²). Positive = right, negative = left.
+	float gravityX = 0.f;
+	/// Vertical acceleration (sim units / s²). Positive = down, negative = up (anti-gravity / floaty).
+	float gravityY = 520.f;
 	float particleSize = 3.5f;
 	/// Linear air drag: velocity is scaled by `1 - drag * dt` each step (clamped).
 	float drag = 1.15f;

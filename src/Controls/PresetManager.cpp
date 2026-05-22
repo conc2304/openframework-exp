@@ -168,7 +168,14 @@ void PresetManager::applyJsonToControlPanel(const ofJson & j) const {
 		presetFloat(j, "minParticleLife", ControlKeys::kWaterMinParticleLife);
 		presetFloat(j, "maxParticleLife", ControlKeys::kWaterMaxParticleLife);
 		presetFloat(j, "spawnRate", ControlKeys::kWaterSpawnRate);
-		presetFloat(j, "gravity", ControlKeys::kWaterGravity);
+		// New per-axis gravity keys; fall back to legacy scalar "gravity" for old presets.
+		if(j.contains("gravityX") || j.contains("gravityY")) {
+			presetFloat(j, "gravityX", ControlKeys::kWaterGravityX);
+			presetFloat(j, "gravityY", ControlKeys::kWaterGravityY);
+		} else {
+			// Old preset: treat scalar gravity as gravityY (down), leave gravityX at default 0.
+			presetFloat(j, "gravity", ControlKeys::kWaterGravityY);
+		}
 		presetFloat(j, "particleSize", ControlKeys::kWaterParticleSize);
 		presetFloat(j, "particleAlpha", ControlKeys::kWaterParticleAlpha);
 		presetFloat(j, "particleHighlightSize", ControlKeys::kWaterParticleHighlightSize);
@@ -343,7 +350,12 @@ void PresetManager::applyJsonToControlPanel(const ofJson & j) const {
 	setNum(g.pMinParticleLife, j, "minParticleLife");
 	setNum(g.pMaxParticleLife, j, "maxParticleLife");
 	setNum(g.pSpawnRate, j, "spawnRate");
-	setNum(g.pGravity, j, "gravity");
+	if(j.contains("gravityX") || j.contains("gravityY")) {
+		setNum(g.pGravityX, j, "gravityX");
+		setNum(g.pGravityY, j, "gravityY");
+	} else {
+		setNum(g.pGravityY, j, "gravity"); // legacy scalar → Y axis
+	}
 	setNum(g.pParticleSize, j, "particleSize");
 	setNum(g.pParticleAlpha, j, "particleAlpha");
 	setNum(g.pParticleHighlightSize, j, "particleHighlightSize");

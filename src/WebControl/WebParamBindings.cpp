@@ -353,9 +353,13 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router, ControlP
 
 	// ── Water / Motion ────────────────────────────────────────────────────────
 
-	addFloat("water.gravity", ControlKeys::kWaterGravity, "Gravity", 80.f, 1400.f, 1.f, "Water / Motion", {"water"});
+	addFloat("water.gravityX", ControlKeys::kWaterGravityX, "Gravity X", -1400.f, 1400.f, 1.f, "Water / Motion", {"water"});
 	applyWaterUi(out.back(), {"motion", "Motion", 20, 10, "slider", "full", false,
-	    "Downward pull on particles. Lower values float and drift; higher values fall faster and feel heavier."});
+	    "Horizontal pull on particles. Negative = left, positive = right. Zero = no lateral gravity."});
+
+	addFloat("water.gravityY", ControlKeys::kWaterGravityY, "Gravity Y", -1400.f, 1400.f, 1.f, "Water / Motion", {"water"});
+	applyWaterUi(out.back(), {"motion", "Motion", 20, 15, "slider", "full", false,
+	    "Vertical pull on particles. Positive = downward (normal gravity), negative = upward (anti-gravity / floaty)."});
 
 	addFloat("water.drag", ControlKeys::kWaterDrag, "Drag", 0.f, 8.f, 0.01f, "Water / Motion", {"water"});
 	applyWaterUi(out.back(), {"motion", "Motion", 20, 20, "slider", "full", false,
