@@ -1,6 +1,9 @@
 {
   "permissions": {
     "defaultMode": "dontAsk",
+    "allow": [
+      "Bash(*)"
+    ],
     "ask": [
       "Bash(npm install*)"
     ],
