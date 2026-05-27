@@ -43,7 +43,8 @@ void ControlPanel::setup(PresetManager & presets) {
 	spawningGroup.add(pSpawnRate);
 
 	particlesGroup.setName("Particles");
-	particlesGroup.add(pGravity);
+	particlesGroup.add(pGravityX);
+	particlesGroup.add(pGravityY);
 	particlesGroup.add(pParticleSize);
 	particlesGroup.add(pDrag);
 	particlesGroup.add(pDriftAmount);
