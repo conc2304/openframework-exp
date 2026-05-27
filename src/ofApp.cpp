@@ -225,6 +225,16 @@ void ofApp::update() {
   webControl_.update();
   const ControlState& cs = controlRouter.state();
 
+  // Pause simulation while projection calibration is active.
+  const bool isProjectionCalibrating = projectionMapper.isCalibrating();
+  if (!wasProjectionCalibrating_ && isProjectionCalibrating) {
+    appModeBeforeProjection_ = appMode;
+    appMode = AppTypes::AppMode::Debug;
+  } else if (wasProjectionCalibrating_ && !isProjectionCalibrating) {
+    appMode = appModeBeforeProjection_;
+  }
+  wasProjectionCalibrating_ = isProjectionCalibrating;
+
   if (controlRouter.hasChanged(ControlKeys::kLayersMaskInvert)) {
     imageMaps.setInvertMask(cs.layersMaskInvert);
     cachedSpawnBandHeight_ = -1;

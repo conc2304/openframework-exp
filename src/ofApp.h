@@ -80,6 +80,11 @@ private:
 	ParticleColorSystem colorSystem_;
 	ParticleColorTunables colorTunables_;
 
+	/// True when projectionMapper was calibrating on the previous frame.
+	bool wasProjectionCalibrating_ = false;
+	/// AppMode saved when projection calibration starts, restored when it ends.
+	AppTypes::AppMode appModeBeforeProjection_ = AppTypes::AppMode::Simulation;
+
 	int cachedSpawnBandHeight_ = -1;
 	int cachedMinSpawnChannelWidth_ = -1;
 
