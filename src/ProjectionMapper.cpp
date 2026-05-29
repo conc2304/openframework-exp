@@ -86,6 +86,12 @@ void ProjectionMapper::resetToMaskDefaults() {
 
 	cornersDirty_ = true;
 	markDirty();
+
+	ofLogNotice("ProjectionMapper") << "Reset to mask defaults"
+		<< "  mask='" << maskInfo_.id << "' (" << w << "x" << h << ")"
+		<< "  outputWindow=" << windowW_ << "x" << windowH_
+		<< "  placement: x=" << placement_.x << " y=" << placement_.y
+		<< " scaleX=" << placement_.scaleX << " scaleY=" << placement_.scaleY;
 }
 
 // ── Coordinate transform ──────────────────────────────────────────────────────
@@ -430,6 +436,33 @@ void ProjectionMapper::load(const std::string & path) {
 		return;
 	}
 
+	// --- mask identity check ---
+	// If the saved file includes maskImage metadata, verify it matches the
+	// currently active mask.  A mismatch means the file was saved for a
+	// different mask; applying stale corners would produce a gutter offset.
+	if(j.contains("maskImage") && j["maskImage"].is_object()) {
+		const auto & mi = j["maskImage"];
+		const std::string savedId = mi.value("id", std::string{});
+		const float savedW = mi.value("width",  0.f);
+		const float savedH = mi.value("height", 0.f);
+
+		const bool idMatch = savedId.empty() || maskInfo_.id.empty() || (savedId == maskInfo_.id);
+		const float wDiff  = std::abs(savedW - maskInfo_.width);
+		const float hDiff  = std::abs(savedH - maskInfo_.height);
+		const bool dimMatch = (savedW <= 0.f) || (maskInfo_.width <= 0.f) ||
+		                      (wDiff < 1.f && hDiff < 1.f);
+
+		if(!idMatch || !dimMatch) {
+			ofLogWarning("ProjectionMapper")
+				<< "Saved calibration mask '" << savedId
+				<< "' (" << savedW << "x" << savedH
+				<< ") does not match active mask '" << maskInfo_.id
+				<< "' (" << maskInfo_.width << "x" << maskInfo_.height
+				<< ") — discarding saved corners, keeping defaults.";
+			return;
+		}
+	}
+
 	// --- placement ---
 	if(j.contains("placement") && j["placement"].is_object()) {
 		const auto & p = j["placement"];
@@ -459,5 +492,8 @@ void ProjectionMapper::load(const std::string & path) {
 	loadCorner("bottomLeft",  corners_.bottomLeft);
 
 	markDirty();
-	ofLogNotice("ProjectionMapper") << "Loaded v2 from " << abs;
+	ofLogNotice("ProjectionMapper") << "Loaded v2 from " << abs
+		<< "  mask='" << maskInfo_.id << "' (" << maskInfo_.width << "x" << maskInfo_.height << ")"
+		<< "  TL=" << corners_.topLeft.x << "," << corners_.topLeft.y
+		<< "  BR=" << corners_.bottomRight.x << "," << corners_.bottomRight.y;
 }

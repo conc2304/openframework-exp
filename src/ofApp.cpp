@@ -76,12 +76,15 @@ void ofApp::setup() {
   antMode.setup();
   inkMode.setup();
 
-  reloadAssets();
-
+  // Set up projectionMapper output size from the current window.
   projectionMapper.setup(static_cast<float>(ofGetWidth()),
                          static_cast<float>(ofGetHeight()));
-  resizeFinalSceneFbo(ofGetWidth(), ofGetHeight());
-  // Mask metadata was already pushed into ProjectionMapper by reloadAssets() above.
+
+  // reloadAssets() will set mask info on projectionMapper AND resize the source
+  // FBO to mask dimensions.  It must run after projectionMapper.setup() so that
+  // resetToMaskDefaults() (called from load()) can reference the correct mask size.
+  reloadAssets();
+
   // Load saved calibration last so it can read the correct mask dimensions for defaults.
   projectionMapper.load("projection_calibration.json");
 
@@ -216,8 +219,23 @@ void ofApp::reloadAssets() {
     const float mh = static_cast<float>(sz.y);
     projectionMapper.setMaskInfo(maskId, mw, mh);
     webControl_.setActiveMaskInfo(maskId, mw, mh);
-    // Mirror active mask ID onto main thread for project snapshotting.
     activeMaskId_ = maskId;
+
+    // Resize the source FBO to mask image dimensions so that the projection
+    // warp texture space exactly matches natural mask-image pixel coordinates.
+    // This eliminates the letterbox gutter that existed when the FBO was
+    // window-sized and the mask was drawn centered inside it.
+    const int fboW = (sz.x > 0) ? sz.x : ofGetWidth();
+    const int fboH = (sz.y > 0) ? sz.y : ofGetHeight();
+    resizeFinalSceneFbo(fboW, fboH);
+
+    // Also resize the glow compositor capture buffers to the new source size.
+    glowCompositor.onWindowResize(fboW, fboH);
+
+    ofLogNotice("ofApp") << "Mask loaded — id='" << maskId
+                         << "'  maskPx=" << sz.x << "x" << sz.y
+                         << "  sourceFbo=" << fboW << "x" << fboH
+                         << "  outputWindow=" << ofGetWidth() << "x" << ofGetHeight();
   }
 }
 
@@ -722,8 +740,13 @@ const char* ofApp::modeLabel(AppTypes::AppMode m) {
 }
 
 void ofApp::resizeFinalSceneFbo(int w, int h) {
+  // Source FBO is sized to the active mask image, not the output window.
+  // ProjectionMapper output size is tracked separately via onWindowResized().
   if (w <= 0 || h <= 0) {
     return;
+  }
+  if (w == sourceFboW_ && h == sourceFboH_ && finalSceneFbo.isAllocated()) {
+    return;  // already the right size — avoid redundant reallocations
   }
   ofFboSettings fs;
   fs.width = w;
@@ -732,7 +755,20 @@ void ofApp::resizeFinalSceneFbo(int w, int h) {
   fs.useDepth = false;
   fs.useStencil = false;
   finalSceneFbo.allocate(fs);
+  sourceFboW_ = w;
+  sourceFboH_ = h;
+  ofLogNotice("ofApp") << "Source FBO allocated: " << w << "x" << h
+                       << "  (outputWindow: " << ofGetWidth() << "x" << ofGetHeight() << ")";
+}
+
+void ofApp::onWindowResized(int w, int h) {
+  // Updates output-space state: projectionMapper output size only.
+  // The source FBO is mask-image sized, not window-sized, so it is not
+  // resized here. GlowCompositor runs inside the source FBO context (mask
+  // dimensions) and is resized by reloadAssets() when the mask changes.
   projectionMapper.onWindowResize(static_cast<float>(w), static_cast<float>(h));
+  ofLogNotice("ofApp") << "Output window resized: " << w << "x" << h
+                       << "  (sourceFbo remains: " << sourceFboW_ << "x" << sourceFboH_ << ")";
 }
 
 void ofApp::draw() {
@@ -776,10 +812,17 @@ void ofApp::draw() {
 
 void ofApp::drawScene() {
   const ControlState& rc = controlRouter.state();
+  // The source FBO is now sized to the active mask image (maskW x maskH), so
+  // the scene viewport exactly matches the image content — no letterboxing.
+  // ofGetWidth/Height return the current render target size (the FBO) when
+  // called inside fbo.begin()…fbo.end().
   const ofRectangle viewport{0, 0, static_cast<float>(ofGetWidth()),
                              static_cast<float>(ofGetHeight())};
-  const auto fit = rc.appImageFit ? AppTypes::ImageFitMode::FullScreen
-                                  : AppTypes::ImageFitMode::Centered;
+  // Always use FullScreen fit inside the source FBO so the mask fills it
+  // without gutters.  The appImageFit toggle previously controlled centered vs
+  // full-screen letterboxing, but that distinction is now meaningless at the
+  // source-FBO level — projection placement handles output positioning.
+  const auto fit = AppTypes::ImageFitMode::FullScreen;
   const ofRectangle imgRect = imageMaps.fittedImageRect(viewport, fit);
 
   // Non-water experiences render their own scene; water uses the existing
@@ -957,10 +1000,10 @@ void ofApp::drawScene() {
 
 void ofApp::drawDebugOverlay() {
   const ControlState& rc = controlRouter.state();
+  // Source FBO is mask-sized; FullScreen fit fills the whole viewport.
   const ofRectangle viewport{0, 0, static_cast<float>(ofGetWidth()),
                              static_cast<float>(ofGetHeight())};
-  const auto fit = rc.appImageFit ? AppTypes::ImageFitMode::FullScreen
-                                  : AppTypes::ImageFitMode::Centered;
+  const auto fit = AppTypes::ImageFitMode::FullScreen;
   const ofRectangle imgRect = imageMaps.fittedImageRect(viewport, fit);
   const glm::vec2 simCenter{AppConfig::SIM_WIDTH * 0.5f,
                             AppConfig::SIM_HEIGHT * 0.5f};
@@ -1098,9 +1141,9 @@ void ofApp::keyPressed(int key) {
     appMode = AppTypes::AppMode::Calibration;
   } else if (k == 'f') {
     ofToggleFullscreen();
+    // Output window size changes; source FBO (mask-sized) does not.
     projectionMapper.onWindowResize(static_cast<float>(ofGetWidth()),
                                     static_cast<float>(ofGetHeight()));
-    resizeFinalSceneFbo(ofGetWidth(), ofGetHeight());
   } else if (k == 'm') {
     mapDebugView = AppTypes::cycleMapDebugView(mapDebugView);
   } else if (k == 'r') {
@@ -1109,8 +1152,11 @@ void ofApp::keyPressed(int key) {
 }
 
 void ofApp::windowResized(int w, int h) {
-  glowCompositor.onWindowResize(w, h);
-  resizeFinalSceneFbo(w, h);
+  // Only the projection output size changes when the window is resized.
+  // The source FBO is mask-image sized and does not change on window resize.
+  // GlowCompositor runs inside the source FBO context (mask dimensions), so
+  // it is also not resized here.
+  onWindowResized(w, h);
 }
 
 void ofApp::mousePressed(int x, int y, int button) {

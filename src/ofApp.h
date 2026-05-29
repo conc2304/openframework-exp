@@ -44,7 +44,8 @@ public:
 
 private:
 	void drawScene();
-	void resizeFinalSceneFbo(int w, int h);
+	void resizeFinalSceneFbo(int w, int h);  ///< Resizes source FBO to match mask image dimensions.
+	void onWindowResized(int w, int h);       ///< Updates window-size state (projectionMapper output, glowCompositor).
 	void reloadAssets();
 	/// Clears particles, water, wetness, and the active experience (Tron/Pacman) without reloading disk assets or GUI parameters.
 	void restartSimulation();
@@ -114,6 +115,10 @@ private:
 	void markProjectDirty();
 	/// Called from update() — saves last_project.json if dirty and debounce has elapsed.
 	void tickProjectAutosave();
+
+	/// Current source FBO dimensions (mask image size, not window size).
+	int sourceFboW_ = 0;
+	int sourceFboH_ = 0;
 
 	bool     projectDirty_      = false;
 	uint64_t projectDirtyAtMs_  = 0;
