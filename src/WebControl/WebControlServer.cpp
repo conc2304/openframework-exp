@@ -7,6 +7,7 @@
 #include "glm/glm.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <limits>
 #include <unordered_map>
@@ -254,11 +255,17 @@ void WebControlServer::update() {
 		if(onMaskReload_) {
 			onMaskReload_(maskPath);  // empty path = revert to default
 		}
+		// maskChanged now includes natural mask dimensions (set by setActiveMaskInfo, called from ofApp after reload).
 		ofJson broadcastMsg;
-		broadcastMsg["type"] = "maskChanged";
+		broadcastMsg["type"]        = "maskChanged";
 		broadcastMsg["maskVersion"] = maskVersion_.load();
 		broadcastMsg["activeMaskId"] = snapshotMaskId;
+		broadcastMsg["maskWidth"]   = activeMaskWidth_;
+		broadcastMsg["maskHeight"]  = activeMaskHeight_;
 		broadcastJson(broadcastMsg);
+
+		// Also broadcast the updated projection object so clients see the new maskImage metadata.
+		broadcastProjectionChanged();
 	}
 }
 
@@ -330,8 +337,24 @@ void WebControlServer::sendAck(struct mg_connection * conn, const std::string & 
 void WebControlServer::sendSchemaAndState(struct mg_connection * conn) {
 	sendJson(conn, buildParamSchemaMessage(bindings_));
 	sendJson(conn, buildFullStateMessage());
+	// fullState already includes projection, but send a standalone projectionChanged
+	// so clients that only listen to that event also get the initial state.
 	if(projectionMapper_) {
 		sendJson(conn, {{"type", "projectionChanged"}, {"projection", buildProjectionJson()}});
+	}
+}
+
+void WebControlServer::setActiveMaskInfo(const std::string & id, float width, float height) {
+	activeMaskWidth_  = std::max(0.f, width);
+	activeMaskHeight_ = std::max(0.f, height);
+	// activeMaskId_ is already updated by the mask-reload path; mirror here for safety.
+	if(!id.empty()) {
+		std::lock_guard<std::mutex> lock(maskReloadMutex_);
+		activeMaskId_ = id;
+	}
+	// Also keep ProjectionMapper in sync so it knows mask dimensions for reset logic.
+	if(projectionMapper_) {
+		projectionMapper_->setMaskInfo(id, width, height);
 	}
 }
 
@@ -375,20 +398,39 @@ ofJson WebControlServer::buildProjectionJson() const {
 	if(!projectionMapper_) {
 		return ofJson::object();
 	}
-	const auto corners = projectionMapper_->getCornersNormalized();
-	// corners[0]=TL, [1]=TR, [2]=BR, [3]=BL
-	ofJson cornersObj = {
-	    {"topLeft",     {{"x", corners[0].x}, {"y", corners[0].y}}},
-	    {"topRight",    {{"x", corners[1].x}, {"y", corners[1].y}}},
-	    {"bottomRight", {{"x", corners[2].x}, {"y", corners[2].y}}},
-	    {"bottomLeft",  {{"x", corners[3].x}, {"y", corners[3].y}}}
-	};
+
+	const auto & pl = projectionMapper_->getPlacement();
+	const auto & cr = projectionMapper_->getCorners();
+	const auto & mi = projectionMapper_->getMaskInfo();
+
 	return {
-	    {"corners",           cornersObj},
-	    {"calibrationEnabled", projectionMapper_->isCalibrating()},
-	    {"testGridEnabled",    projectionMapper_->isTestGridEnabled()},
-	    {"gridSize",           projectionMapper_->testGridGridSize()},
-	    {"dirty",              projectionMapper_->isCornersDirty()}
+		{"version",    2},
+		{"outputSize", {
+			{"width",  projectionMapper_->outputWidth()},
+			{"height", projectionMapper_->outputHeight()}
+		}},
+		{"maskImage", {
+			{"id",     mi.id},
+			{"width",  mi.width},
+			{"height", mi.height}
+		}},
+		{"placement", {
+			{"x",        pl.x},
+			{"y",        pl.y},
+			{"scaleX",   pl.scaleX},
+			{"scaleY",   pl.scaleY},
+			{"rotation", pl.rotation}
+		}},
+		{"corners", {
+			{"topLeft",     {{"x", cr.topLeft.x},     {"y", cr.topLeft.y}}},
+			{"topRight",    {{"x", cr.topRight.x},    {"y", cr.topRight.y}}},
+			{"bottomRight", {{"x", cr.bottomRight.x}, {"y", cr.bottomRight.y}}},
+			{"bottomLeft",  {{"x", cr.bottomLeft.x},  {"y", cr.bottomLeft.y}}}
+		}},
+		{"calibrationEnabled", projectionMapper_->isCalibrating()},
+		{"testGridEnabled",    projectionMapper_->isTestGridEnabled()},
+		{"gridSize",           projectionMapper_->testGridGridSize()},
+		{"dirty",              projectionMapper_->isCornersDirty()}
 	};
 }
 
@@ -427,7 +469,7 @@ ofJson WebControlServer::buildFullStateMessage() const {
 	}
 	msg["values"] = values;
 
-	// Projection corners
+	// Version-2 projection object (includes outputSize, maskImage, placement, corners)
 	if(projectionMapper_) {
 		msg["projection"] = buildProjectionJson();
 	}
@@ -438,7 +480,7 @@ ofJson WebControlServer::buildFullStateMessage() const {
 		msg["presets"] = buildPresetsJson();
 	}
 
-	// Active mask
+	// Active mask — keep top-level activeMaskId for legacy consumers
 	{
 		std::lock_guard<std::mutex> lock(maskReloadMutex_);
 		msg["activeMaskId"] = activeMaskId_;
@@ -492,6 +534,10 @@ void WebControlServer::handleClientMessage(struct mg_connection * conn, const of
 	}
 	if(t == "setProjectionCorners") {
 		handleSetProjectionCorners(conn, root, requestId);
+		return;
+	}
+	if(t == "setProjectionPlacement") {
+		handleSetProjectionPlacement(conn, root, requestId);
 		return;
 	}
 	if(t == "saveProjection") {
@@ -655,6 +701,29 @@ void WebControlServer::handleClientMessage(struct mg_connection * conn, const of
 
 // ── Projection handlers ───────────────────────────────────────────────────────
 
+namespace {
+
+/// Validate a JSON point object {x, y} where both values must be finite numbers.
+bool readFinitePoint(const ofJson & obj, float & outX, float & outY, std::string & err) {
+	if(!obj.is_object() ||
+	   !obj.contains("x") || !obj["x"].is_number() ||
+	   !obj.contains("y") || !obj["y"].is_number()) {
+		err = "point must be an object with numeric x and y";
+		return false;
+	}
+	const float x = obj["x"].get<float>();
+	const float y = obj["y"].get<float>();
+	if(!std::isfinite(x) || !std::isfinite(y)) {
+		err = "point x and y must be finite numbers";
+		return false;
+	}
+	outX = x;
+	outY = y;
+	return true;
+}
+
+} // namespace
+
 void WebControlServer::handleSetProjectionCorner(struct mg_connection * conn, const ofJson & root, const std::string & requestId) {
 	if(!projectionMapper_) {
 		sendAck(conn, requestId, false, "Projection mapper not available");
@@ -662,14 +731,15 @@ void WebControlServer::handleSetProjectionCorner(struct mg_connection * conn, co
 	}
 
 	static const std::unordered_map<std::string, int> kCornerIndex = {
-	    {"topLeft", 0}, {"topRight", 1}, {"bottomRight", 2}, {"bottomLeft", 3}
+		{"topLeft", 0}, {"topRight", 1}, {"bottomRight", 2}, {"bottomLeft", 3}
 	};
 
-	if(!root.contains("corner") || !root["corner"].is_string() ||
-	   !root.contains("point") || !root["point"].is_object() ||
-	   !root["point"].contains("x") || !root["point"]["x"].is_number() ||
-	   !root["point"].contains("y") || !root["point"]["y"].is_number()) {
+	if(!root.contains("corner") || !root["corner"].is_string()) {
 		sendAck(conn, requestId, false, "Expected: corner (string), point.x, point.y");
+		return;
+	}
+	if(!root.contains("point")) {
+		sendAck(conn, requestId, false, "Expected: point.x and point.y");
 		return;
 	}
 
@@ -680,9 +750,14 @@ void WebControlServer::handleSetProjectionCorner(struct mg_connection * conn, co
 		return;
 	}
 
-	const float x = root["point"]["x"].get<float>();
-	const float y = root["point"]["y"].get<float>();
-	projectionMapper_->setCornerNormalized(it->second, x, y);
+	float x = 0.f, y = 0.f;
+	std::string err;
+	if(!readFinitePoint(root["point"], x, y, err)) {
+		sendAck(conn, requestId, false, err);
+		return;
+	}
+
+	projectionMapper_->setCorner(it->second, x, y);
 	broadcastProjectionChanged();
 	sendAck(conn, requestId, true);
 }
@@ -700,23 +775,82 @@ void WebControlServer::handleSetProjectionCorners(struct mg_connection * conn, c
 
 	const ofJson & c = root["corners"];
 	const std::array<const char *, 4> names = {"topLeft", "topRight", "bottomRight", "bottomLeft"};
-	std::array<glm::vec2, 4> corners {};
+	ProjectionCorners corners;
+	std::array<glm::vec2 *, 4> ptrs = {
+		&corners.topLeft, &corners.topRight, &corners.bottomRight, &corners.bottomLeft
+	};
 
 	for(int i = 0; i < 4; ++i) {
-		const char * name = names[static_cast<std::size_t>(i)];
-		if(!c.contains(name) || !c[name].is_object() ||
-		   !c[name].contains("x") || !c[name]["x"].is_number() ||
-		   !c[name].contains("y") || !c[name]["y"].is_number()) {
-			sendAck(conn, requestId, false, std::string("Missing or invalid corner: ") + name);
+		const char * nm = names[static_cast<std::size_t>(i)];
+		if(!c.contains(nm)) {
+			sendAck(conn, requestId, false, std::string("Missing corner: ") + nm);
 			return;
 		}
-		corners[static_cast<std::size_t>(i)] = {
-		    glm::clamp(c[name]["x"].get<float>(), 0.f, 1.f),
-		    glm::clamp(c[name]["y"].get<float>(), 0.f, 1.f)
-		};
+		float x = 0.f, y = 0.f;
+		std::string err;
+		if(!readFinitePoint(c[nm], x, y, err)) {
+			sendAck(conn, requestId, false, std::string(nm) + ": " + err);
+			return;
+		}
+		*ptrs[static_cast<std::size_t>(i)] = {x, y};
 	}
 
-	projectionMapper_->setAllCornersNormalized(corners);
+	projectionMapper_->setAllCorners(corners);
+	broadcastProjectionChanged();
+	sendAck(conn, requestId, true);
+}
+
+void WebControlServer::handleSetProjectionPlacement(struct mg_connection * conn, const ofJson & root, const std::string & requestId) {
+	if(!projectionMapper_) {
+		sendAck(conn, requestId, false, "Projection mapper not available");
+		return;
+	}
+
+	if(!root.contains("placement") || !root["placement"].is_object()) {
+		sendAck(conn, requestId, false, "Expected: placement object with x, y, scaleX, scaleY, rotation");
+		return;
+	}
+
+	const ofJson & p = root["placement"];
+
+	auto requireFinite = [&](const char * key, float & out) -> bool {
+		if(!p.contains(key) || !p[key].is_number()) {
+			sendAck(conn, requestId, false, std::string("placement.") + key + " must be a number");
+			return false;
+		}
+		const float v = p[key].get<float>();
+		if(!std::isfinite(v)) {
+			sendAck(conn, requestId, false, std::string("placement.") + key + " must be finite");
+			return false;
+		}
+		out = v;
+		return true;
+	};
+
+	ProjectionPlacement pl;
+	const ProjectionPlacement & cur = projectionMapper_->getPlacement();
+	pl.x        = cur.x;
+	pl.y        = cur.y;
+	pl.scaleX   = cur.scaleX;
+	pl.scaleY   = cur.scaleY;
+	pl.rotation = cur.rotation;
+
+	if(p.contains("x")        && !requireFinite("x",        pl.x))        return;
+	if(p.contains("y")        && !requireFinite("y",        pl.y))        return;
+	if(p.contains("scaleX")   && !requireFinite("scaleX",   pl.scaleX))   return;
+	if(p.contains("scaleY")   && !requireFinite("scaleY",   pl.scaleY))   return;
+	if(p.contains("rotation") && !requireFinite("rotation", pl.rotation)) return;
+
+	if(p.contains("scaleX") && pl.scaleX <= 0.f) {
+		sendAck(conn, requestId, false, "placement.scaleX must be positive");
+		return;
+	}
+	if(p.contains("scaleY") && pl.scaleY <= 0.f) {
+		sendAck(conn, requestId, false, "placement.scaleY must be positive");
+		return;
+	}
+
+	projectionMapper_->setPlacement(pl);
 	broadcastProjectionChanged();
 	sendAck(conn, requestId, true);
 }
@@ -736,7 +870,7 @@ void WebControlServer::handleResetProjection(struct mg_connection * conn, const 
 		sendAck(conn, requestId, false, "Projection mapper not available");
 		return;
 	}
-	projectionMapper_->resetCornersNormalized();
+	projectionMapper_->resetToMaskDefaults();
 	broadcastProjectionChanged();
 	sendAck(conn, requestId, true);
 }

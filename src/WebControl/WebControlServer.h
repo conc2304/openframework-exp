@@ -36,6 +36,13 @@ public:
 	/// Callback receives the absolute path of the newly active mask.
 	void setOnMaskReload(std::function<void(const std::string &)> cb) { onMaskReload_ = std::move(cb); }
 
+	/// Called from the main thread after a mask activation/reload to update the cached mask dimensions.
+	/// Must be called before the next broadcastProjectionChanged() / fullState emit so the new metadata is included.
+	void setActiveMaskInfo(const std::string & id, float width, float height);
+
+	/// Main-thread read of the current active mask ID (no lock required when called from main thread only).
+	std::string activeMaskIdSnapshot() const { return activeMaskId_; }
+
 	/// Callback receives (maskId, configId) when a spawn config is activated via HTTP.
 	void setOnSpawnConfigActivate(std::function<void(const std::string &, const std::string &)> cb) {
 		onSpawnConfigActivate_ = std::move(cb);
@@ -83,6 +90,7 @@ private:
 	// Projection handlers
 	void handleSetProjectionCorner(struct mg_connection * conn, const ofJson & root, const std::string & requestId);
 	void handleSetProjectionCorners(struct mg_connection * conn, const ofJson & root, const std::string & requestId);
+	void handleSetProjectionPlacement(struct mg_connection * conn, const ofJson & root, const std::string & requestId);
 	void handleSaveProjection(struct mg_connection * conn, const std::string & requestId);
 	void handleResetProjection(struct mg_connection * conn, const std::string & requestId);
 	void handleSetProjectionCalibration(struct mg_connection * conn, const ofJson & root, const std::string & requestId);
@@ -124,7 +132,9 @@ private:
 	std::function<void(const std::string &, const std::string &)> onSpawnConfigActivate_;
 
 	// Tracks which mask is currently active (ID: "default" or filename in user-masks/).
-	std::string activeMaskId_ = "default";
+	std::string activeMaskId_     = "default";
+	float       activeMaskWidth_  = 0.f;
+	float       activeMaskHeight_ = 0.f;
 
 	std::mutex clientsMutex_;
 	std::set<struct mg_connection *> wsClients_;

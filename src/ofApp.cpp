@@ -62,6 +62,8 @@ void ofApp::setup() {
   projectionMapper.setup(static_cast<float>(ofGetWidth()),
                          static_cast<float>(ofGetHeight()));
   resizeFinalSceneFbo(ofGetWidth(), ofGetHeight());
+  // Mask metadata was already pushed into ProjectionMapper by reloadAssets() above.
+  // Load saved calibration last so it can read the correct mask dimensions for defaults.
   projectionMapper.load("projection_calibration.json");
 }
 
@@ -180,6 +182,17 @@ void ofApp::reloadAssets() {
   antMode.setMaps(&imageMaps);
   inkMode.setMaps(&imageMaps);
   resetActiveExperienceMode();
+
+  // Push updated mask metadata into ProjectionMapper and WebControlServer so
+  // projectionChanged / fullState broadcasts include the correct maskImage dimensions.
+  {
+    const glm::ivec2 sz = imageMaps.imagePixelSize();
+    const std::string maskId = webControl_.activeMaskIdSnapshot();
+    const float mw = static_cast<float>(sz.x);
+    const float mh = static_cast<float>(sz.y);
+    projectionMapper.setMaskInfo(maskId, mw, mh);
+    webControl_.setActiveMaskInfo(maskId, mw, mh);
+  }
 }
 
 void ofApp::onSpawnConfigActivate(const std::string& maskId,
