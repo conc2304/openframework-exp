@@ -42,11 +42,30 @@ void ofApp::setup() {
   webControl_.setOnMaskReload([this](const std::string& absPath) {
     imageMaps.setActiveMask(absPath);
     reloadAssets();
+    markProjectDirty();
   });
   webControl_.setOnSpawnConfigActivate(
       [this](const std::string& maskId, const std::string& configId) {
         onSpawnConfigActivate(maskId, configId);
+        activeSpawnConfigId_ = configId;
+        markProjectDirty();
       });
+  webControl_.setOnProjectLoad([this](const std::string& projectId) {
+    // This callback runs on the main thread (called from webControl_.update()).
+    auto state = ProjectStore::readProject(projectId, false);
+    if(!state.has_value()) {
+      ofLogWarning("ofApp") << "Runtime project load failed: could not read '" << projectId << "'";
+      webControl_.broadcastProjectLoaded(projectId, false, "Project file could not be read or parsed");
+      return;
+    }
+    applyProjectState(*state);
+    // Mark dirty so last_project.json is written with the newly loaded state.
+    markProjectDirty();
+    webControl_.broadcastProjectLoaded(projectId, true);
+  });
+  webControl_.setOnProjectionChanged([this]() {
+    markProjectDirty();
+  });
   presets.setControlRouter(&controlRouter);
   presets.setOnPresetSelected([this]() { restartSimulation(); });
 
@@ -65,6 +84,11 @@ void ofApp::setup() {
   // Mask metadata was already pushed into ProjectionMapper by reloadAssets() above.
   // Load saved calibration last so it can read the correct mask dimensions for defaults.
   projectionMapper.load("projection_calibration.json");
+
+  // Attempt to restore last session. This may override the projection calibration
+  // just loaded above if a project file with matching mask is found.
+  ProjectStore::ensureProjectsDir();
+  restoreLastProject();
 }
 
 void ofApp::restartSimulation() {
@@ -192,6 +216,8 @@ void ofApp::reloadAssets() {
     const float mh = static_cast<float>(sz.y);
     projectionMapper.setMaskInfo(maskId, mw, mh);
     webControl_.setActiveMaskInfo(maskId, mw, mh);
+    // Mirror active mask ID onto main thread for project snapshotting.
+    activeMaskId_ = maskId;
   }
 }
 
@@ -227,6 +253,143 @@ void ofApp::onSpawnConfigActivate(const std::string& maskId,
   }
 }
 
+// ── Project persistence ────────────────────────────────────────────────────────
+
+ProjectState ofApp::snapshotProjectState() const {
+  ProjectState s;
+  s.id     = "last";
+  s.name   = "Last Project";
+  s.maskId = activeMaskId_;
+  s.activeSpawnConfigId = activeSpawnConfigId_;
+
+  const ProjectionPlacement & pl = projectionMapper.getPlacement();
+  s.projection.placement.x        = pl.x;
+  s.projection.placement.y        = pl.y;
+  s.projection.placement.scaleX   = pl.scaleX;
+  s.projection.placement.scaleY   = pl.scaleY;
+  s.projection.placement.rotation = pl.rotation;
+
+  const ProjectionCorners & co = projectionMapper.getCorners();
+  s.projection.corners.topLeft.x     = co.topLeft.x;
+  s.projection.corners.topLeft.y     = co.topLeft.y;
+  s.projection.corners.topRight.x    = co.topRight.x;
+  s.projection.corners.topRight.y    = co.topRight.y;
+  s.projection.corners.bottomRight.x = co.bottomRight.x;
+  s.projection.corners.bottomRight.y = co.bottomRight.y;
+  s.projection.corners.bottomLeft.x  = co.bottomLeft.x;
+  s.projection.corners.bottomLeft.y  = co.bottomLeft.y;
+
+  return s;
+}
+
+void ofApp::applyProjectState(const ProjectState & state) {
+  ofLogNotice("ofApp") << "Applying project state: mask='" << state.maskId
+                       << "' spawnConfig="
+                       << (state.activeSpawnConfigId.has_value() ? "'" + state.activeSpawnConfigId.value() + "'" : "null");
+
+  // 1. Apply mask (if different from current or on startup)
+  const bool maskChanged = (state.maskId != activeMaskId_);
+  if(maskChanged || state.maskId == "default") {
+    std::string maskAbsPath;
+    if(state.maskId == "default") {
+      maskAbsPath = "";  // empty = revert to default
+    } else {
+      maskAbsPath = ofToDataPath("images/user-masks/" + state.maskId, true);
+      if(!ofFile::doesFileExist(maskAbsPath)) {
+        ofLogWarning("ofApp") << "Project restore: mask file missing: " << maskAbsPath
+                              << " — falling back to default.";
+        maskAbsPath = "";
+        // Update state maskId to default so snapshot reflects reality
+        activeMaskId_ = "default";
+      }
+    }
+
+    imageMaps.setActiveMask(maskAbsPath);
+    // Pre-update the WebControlServer mask ID so reloadAssets() reads the correct value.
+    // setActiveMaskInfo with zero dimensions is safe here; reloadAssets will set final dims.
+    const std::string resolvedMaskId = maskAbsPath.empty() ? "default" : state.maskId;
+    webControl_.setActiveMaskInfo(resolvedMaskId, 0.f, 0.f);
+    activeMaskId_ = resolvedMaskId;
+  }
+
+  // 2. Reload assets (builds collision/grout/spawn channels from new mask).
+  reloadAssets();
+
+  // 3. Apply projection state after mask dimensions are known.
+  {
+    ProjectionPlacement pl;
+    pl.x        = state.projection.placement.x;
+    pl.y        = state.projection.placement.y;
+    pl.scaleX   = state.projection.placement.scaleX;
+    pl.scaleY   = state.projection.placement.scaleY;
+    pl.rotation = state.projection.placement.rotation;
+    projectionMapper.setPlacement(pl);
+
+    ProjectionCorners co;
+    co.topLeft.x     = state.projection.corners.topLeft.x;
+    co.topLeft.y     = state.projection.corners.topLeft.y;
+    co.topRight.x    = state.projection.corners.topRight.x;
+    co.topRight.y    = state.projection.corners.topRight.y;
+    co.bottomRight.x = state.projection.corners.bottomRight.x;
+    co.bottomRight.y = state.projection.corners.bottomRight.y;
+    co.bottomLeft.x  = state.projection.corners.bottomLeft.x;
+    co.bottomLeft.y  = state.projection.corners.bottomLeft.y;
+    projectionMapper.setAllCorners(co);
+
+    // Persist projection calibration so existing workflows stay consistent.
+    projectionMapper.save("projection_calibration.json");
+  }
+
+  // 4. Apply active spawn config.
+  activeSpawnConfigId_ = std::nullopt;
+  if(state.activeSpawnConfigId.has_value()) {
+    const std::string & configId = state.activeSpawnConfigId.value();
+    onSpawnConfigActivate(activeMaskId_, configId);
+    if(spawnConfigManager_.getConfig(activeMaskId_, configId).has_value()) {
+      activeSpawnConfigId_ = configId;
+      ofLogNotice("ofApp") << "Project restore: spawn config restored: " << configId;
+    } else {
+      ofLogWarning("ofApp") << "Project restore: spawn config '" << configId
+                            << "' not found for mask '" << activeMaskId_ << "' — using default spawn channels.";
+    }
+  }
+
+  // 5. Restart simulation with restored state.
+  restartSimulation();
+
+  ofLogNotice("ofApp") << "Project state applied. mask='" << activeMaskId_ << "'";
+}
+
+void ofApp::restoreLastProject() {
+  ofLogNotice("ofApp") << "Attempting to restore last project from last_project.json…";
+  auto state = ProjectStore::readProject("last", /*renameOnFailure=*/true);
+  if(!state.has_value()) {
+    ofLogNotice("ofApp") << "No valid last_project.json — starting with defaults.";
+    return;
+  }
+  ofLogNotice("ofApp") << "Restoring last project: mask='" << state->maskId << "'";
+  applyProjectState(*state);
+  // After restore, clear dirty flag so we don't immediately overwrite the restored file.
+  projectDirty_ = false;
+}
+
+void ofApp::markProjectDirty() {
+  projectDirty_     = true;
+  projectDirtyAtMs_ = ofGetElapsedTimeMillis();
+}
+
+void ofApp::tickProjectAutosave() {
+  if(!projectDirty_) return;
+  const uint64_t now = ofGetElapsedTimeMillis();
+  if(now - projectDirtyAtMs_ < kProjectSaveDebounceMs) return;
+
+  projectDirty_ = false;
+  const ProjectState state = snapshotProjectState();
+  if(!ProjectStore::writeProject("last", state)) {
+    ofLogError("ofApp") << "Auto-save of last_project.json failed.";
+  }
+}
+
 void ofApp::update() {
   const uint64_t perfT0 = ofGetElapsedTimeMicros();
   const float dt = ofGetLastFrameTime();
@@ -236,6 +399,9 @@ void ofApp::update() {
   controlRouter.beginFrame();
   controlRouter.syncStateFromPanelTrackingChanges();
   webControl_.update();
+
+  // Auto-save last_project.json after debounce.
+  tickProjectAutosave();
   const ControlState& cs = controlRouter.state();
 
   // Pause simulation while projection calibration is active.

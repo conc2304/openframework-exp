@@ -2,6 +2,7 @@
 #include "Controls/ControlPanel.h"
 #include "Controls/ControlRouter.h"
 #include "Controls/PresetManager.h"
+#include "Project/ProjectStore.h"
 #include "ProjectionMapper.h"
 #include "SpawnConfig/SpawnConfigManager.h"
 #include "glm/glm.hpp"
@@ -94,6 +95,10 @@ int httpSpawnConfigs(struct mg_connection * conn, void * cbdata) {
 	return static_cast<WebControlServer *>(cbdata)->onSpawnConfigsApi(conn);
 }
 
+int httpProjects(struct mg_connection * conn, void * cbdata) {
+	return static_cast<WebControlServer *>(cbdata)->onProjectsApi(conn);
+}
+
 int httpNotFound(struct mg_connection * conn, void * cbdata) {
 	return static_cast<WebControlServer *>(cbdata)->onNotFound(conn);
 }
@@ -177,6 +182,8 @@ void WebControlServer::setup(ControlRouter * router, ProjectionMapper * projecti
 	mg_set_request_handler(ctx_, "/api/masks", httpMaskLibrary, this);
 	mg_set_request_handler(ctx_, "/api/masks/**", httpMaskLibrary, this);
 	mg_set_request_handler(ctx_, "/api/spawn-configs/**", httpSpawnConfigs, this);
+	mg_set_request_handler(ctx_, "/api/projects", httpProjects, this);
+	mg_set_request_handler(ctx_, "/api/projects/**", httpProjects, this);
 	mg_set_request_handler(ctx_, "**", httpNotFound, this);
 
 	ofLogWarning("WebControlServer") << "HTTP + WS ready (this machine): http://127.0.0.1:" << port_
@@ -249,6 +256,21 @@ void WebControlServer::update() {
 	}
 	if(doSpawnActivate && onSpawnConfigActivate_) {
 		onSpawnConfigActivate_(spawnMaskId, spawnConfigId);
+	}
+
+	// Process any project load queued from HTTP thread
+	std::string projectLoadId;
+	bool doProjectLoad = false;
+	{
+		std::lock_guard<std::mutex> lock(projectLoadMutex_);
+		if(pendingProjectLoad_) {
+			doProjectLoad = true;
+			projectLoadId = pendingProjectLoadId_;
+			pendingProjectLoad_ = false;
+		}
+	}
+	if(doProjectLoad && onProjectLoad_) {
+		onProjectLoad_(projectLoadId);
 	}
 
 	if(doReload) {
@@ -381,6 +403,27 @@ void WebControlServer::broadcastProjectionChanged() {
 		return;
 	}
 	broadcastJson({{"type", "projectionChanged"}, {"projection", buildProjectionJson()}});
+	if(onProjectionChanged_) {
+		onProjectionChanged_();
+	}
+}
+
+void WebControlServer::broadcastProjectLoaded(const std::string & projectId, bool ok, const std::string & error) {
+	ofJson msg;
+	if(ok) {
+		msg = {{"type", "projectLoaded"}, {"projectId", projectId}, {"ok", true}};
+	} else {
+		msg = {{"type", "projectLoadFailed"}, {"projectId", projectId}, {"ok", false}};
+		if(!error.empty()) {
+			msg["error"] = error;
+		}
+	}
+	broadcastJson(msg);
+	if(ok) {
+		// Also send a fullState so reconnected clients can resync.
+		broadcastJson(buildFullStateMessage());
+		broadcastProjectionChanged();
+	}
 }
 
 void WebControlServer::broadcastPresetLoaded(const std::string & presetId, const std::string & mode, bool switchedMode) {
@@ -1630,6 +1673,172 @@ int WebControlServer::onSpawnConfigsApi(struct mg_connection * conn) {
 		mg_response_header_start(conn, 204);
 		addCorsHeaders(conn);
 		mg_response_header_send(conn);
+		return 1;
+	}
+
+	mg_send_http_error(conn, 405, "Method Not Allowed");
+	return 1;
+}
+
+// ---------------------------------------------------------------------------
+// Projects API
+// Routes:
+//   GET    /api/projects                        — list all projects
+//   POST   /api/projects                        — create named project
+//   GET    /api/projects/{id}                   — get project
+//   PUT    /api/projects/{id}                   — update/replace project
+//   DELETE /api/projects/{id}                   — delete project
+//   POST   /api/projects/{id}/load              — queue project load on main thread
+// ---------------------------------------------------------------------------
+
+static std::string readBodyString(struct mg_connection * conn, std::size_t maxBytes = 256 * 1024) {
+	std::string body;
+	char chunk[4096];
+	int n;
+	while((n = mg_read(conn, chunk, sizeof(chunk))) > 0) {
+		if(body.size() + static_cast<std::size_t>(n) > maxBytes) return {};
+		body.append(chunk, static_cast<std::size_t>(n));
+	}
+	return body;
+}
+
+static ofJson buildProjectListEntry(const ProjectSummary & s) {
+	ofJson e;
+	e["id"]          = s.id;
+	e["name"]        = s.name;
+	e["maskId"]      = s.maskId;
+	e["maskImageUrl"] = "/api/masks/" + s.maskId + "/image";
+	e["updatedAt"]   = s.updatedAt;
+	return e;
+}
+
+int WebControlServer::onProjectsApi(struct mg_connection * conn) {
+	const auto * ri = mg_get_request_info(conn);
+	if(!ri || !ri->local_uri) return 0;
+
+	const std::string method = ri->request_method;
+	if(method == "OPTIONS") return onOptionsRequest(conn);
+
+	// Strip "/api/projects" prefix (len 13)
+	const std::string uri = ri->local_uri;
+	std::string rest = uri.size() > 13 ? uri.substr(13) : "";
+	if(!rest.empty() && rest.front() == '/') rest.erase(rest.begin());
+
+	// ── GET /api/projects — list ──────────────────────────────────────────────
+	if(rest.empty() && method == "GET") {
+		const auto projects = ProjectStore::listProjects();
+		ofJson arr = ofJson::array();
+		for(const auto & s : projects) {
+			arr.push_back(buildProjectListEntry(s));
+		}
+		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"projects", arr}}.dump());
+		return 1;
+	}
+
+	// ── POST /api/projects — create named project ─────────────────────────────
+	if(rest.empty() && method == "POST") {
+		const std::string body = readBodyString(conn);
+		if(body.empty()) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Empty body"})");
+			return 1;
+		}
+		ofJson incoming;
+		try { incoming = ofJson::parse(body); } catch(...) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid JSON"})");
+			return 1;
+		}
+		const std::string projectId = incoming.value("id", "");
+		if(!ProjectStore::isValidProjectId(projectId)) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid or reserved project ID"})");
+			return 1;
+		}
+		auto state = ProjectStore::fromJson(incoming);
+		if(!state.has_value()) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid project schema"})");
+			return 1;
+		}
+		if(!ProjectStore::writeProject(projectId, *state)) {
+			sendJsonResponse(conn, 500, R"({"ok":false,"error":"Failed to write project file"})");
+			return 1;
+		}
+		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"project", ProjectStore::toJson(*state)}}.dump());
+		return 1;
+	}
+
+	// Parse /{id} or /{id}/{action}
+	const auto slash = rest.find('/');
+	const std::string projectId = slash == std::string::npos ? rest : rest.substr(0, slash);
+	const std::string action    = slash == std::string::npos ? "" : rest.substr(slash + 1);
+
+	if(!ProjectStore::isValidOrLastProjectId(projectId)) {
+		sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid project ID"})");
+		return 1;
+	}
+
+	// ── GET /api/projects/{id} ────────────────────────────────────────────────
+	if(action.empty() && method == "GET") {
+		auto state = ProjectStore::readProject(projectId, false);
+		if(!state.has_value()) {
+			sendJsonResponse(conn, 200, R"({"ok":true,"project":null})");
+			return 1;
+		}
+		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"project", ProjectStore::toJson(*state)}}.dump());
+		return 1;
+	}
+
+	// ── PUT /api/projects/{id} — replace ─────────────────────────────────────
+	if(action.empty() && method == "PUT") {
+		if(projectId == "last") {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Use auto-save for the last project; PUT /api/projects/last is not supported"})");
+			return 1;
+		}
+		const std::string body = readBodyString(conn);
+		if(body.empty()) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Empty body"})");
+			return 1;
+		}
+		ofJson incoming;
+		try { incoming = ofJson::parse(body); } catch(...) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid JSON"})");
+			return 1;
+		}
+		auto state = ProjectStore::fromJson(incoming);
+		if(!state.has_value()) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid project schema"})");
+			return 1;
+		}
+		if(!ProjectStore::writeProject(projectId, *state)) {
+			sendJsonResponse(conn, 500, R"({"ok":false,"error":"Failed to write project file"})");
+			return 1;
+		}
+		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"project", ProjectStore::toJson(*state)}}.dump());
+		return 1;
+	}
+
+	// ── DELETE /api/projects/{id} ─────────────────────────────────────────────
+	if(action.empty() && method == "DELETE") {
+		if(!ProjectStore::deleteProject(projectId)) {
+			sendJsonResponse(conn, 404, R"({"ok":false,"error":"Project not found"})");
+			return 1;
+		}
+		mg_response_header_start(conn, 204);
+		addCorsHeaders(conn);
+		mg_response_header_send(conn);
+		return 1;
+	}
+
+	// ── POST /api/projects/{id}/load — queue load ─────────────────────────────
+	if(action == "load" && method == "POST") {
+		if(!ProjectStore::readProject(projectId, false).has_value()) {
+			sendJsonResponse(conn, 404, R"({"ok":false,"error":"Project not found"})");
+			return 1;
+		}
+		{
+			std::lock_guard<std::mutex> lock(projectLoadMutex_);
+			pendingProjectLoad_ = true;
+			pendingProjectLoadId_ = projectId;
+		}
+		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"queued", true}, {"projectId", projectId}}.dump());
 		return 1;
 	}
 

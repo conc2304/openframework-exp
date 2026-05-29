@@ -706,6 +706,7 @@
 				"E4B69E210A3A1BDC003C02F2",
 				"WC010000-1111-2222-3333-555555550001",
 				"WC010000-1111-2222-3333-555555550002",
+				"PR000000-0000-4000-8000-000000000005",
 				"B1C4E4A0-0E93-4D07-9A5A-3C9B8A3F0B03",
 				"A10F0001-0000-4000-8000-000000000003",
 				"3E930CE6-7A31-40CD-BB64-0301F4906562",
@@ -791,6 +792,7 @@
 					"src/Controls",
 					"src/Core",
 					"src/ImageMaps",
+					"src/Project",
 					"src/Render",
 					"src/Simulation",
 					"src/third_party/civetweb/include",
@@ -820,6 +822,7 @@
 					"src/Controls",
 					"src/Core",
 					"src/ImageMaps",
+					"src/Project",
 					"src/Render",
 					"src/Simulation",
 					"src/third_party/civetweb/include",
@@ -852,7 +855,8 @@
 				"57CC5222-E927-4EE6-8773-CA942C11E9B8",
 				"6CA6480E-3827-4E70-BD21-F8797D4E4C7A",
 				"2117B117-963B-4A3F-B9A7-85ADC9243842",
-				"2CDAED70-C28E-4D8B-A622-3F644234968D"
+				"2CDAED70-C28E-4D8B-A622-3F644234968D",
+				"PR000000-0000-4000-8000-000000000004"
 			],
 			"isa": "PBXGroup",
 			"path": "src",
@@ -881,6 +885,45 @@
 			"name": "ofApp.h",
 			"path": "src/ofApp.h",
 			"sourceTree": "SOURCE_ROOT"
+		},
+		"PR000000-0000-4000-8000-000000000001": {
+			"fileEncoding": "4",
+			"isa": "PBXFileReference",
+			"lastKnownFileType": "sourcecode.cpp.h",
+			"name": "ProjectState.h",
+			"path": "src/Project/ProjectState.h",
+			"sourceTree": "SOURCE_ROOT"
+		},
+		"PR000000-0000-4000-8000-000000000002": {
+			"fileEncoding": "4",
+			"isa": "PBXFileReference",
+			"lastKnownFileType": "sourcecode.cpp.h",
+			"name": "ProjectStore.h",
+			"path": "src/Project/ProjectStore.h",
+			"sourceTree": "SOURCE_ROOT"
+		},
+		"PR000000-0000-4000-8000-000000000003": {
+			"fileEncoding": "4",
+			"isa": "PBXFileReference",
+			"lastKnownFileType": "sourcecode.cpp.cpp",
+			"name": "ProjectStore.cpp",
+			"path": "src/Project/ProjectStore.cpp",
+			"sourceTree": "SOURCE_ROOT"
+		},
+		"PR000000-0000-4000-8000-000000000004": {
+			"children": [
+				"PR000000-0000-4000-8000-000000000001",
+				"PR000000-0000-4000-8000-000000000002",
+				"PR000000-0000-4000-8000-000000000003"
+			],
+			"isa": "PBXGroup",
+			"name": "Project",
+			"path": "Project",
+			"sourceTree": "<group>"
+		},
+		"PR000000-0000-4000-8000-000000000005": {
+			"fileRef": "PR000000-0000-4000-8000-000000000003",
+			"isa": "PBXBuildFile"
 		},
 		"WC010000-1111-2222-3333-444444440001": {
 			"fileEncoding": "4",

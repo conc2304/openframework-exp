@@ -7,6 +7,8 @@
 #include "WebControl/WebControlServer.h"
 #include "Controls/PresetManager.h"
 #include "Core/AppTypes.h"
+#include "Project/ProjectState.h"
+#include "Project/ProjectStore.h"
 #include "SpawnConfig/SpawnConfigManager.h"
 #include "ImageMaps/ImageMapProcessor.h"
 #include "Modes/AntMode.h"
@@ -23,6 +25,9 @@
 #include "Simulation/WaterField.h"
 #include "Simulation/WetnessBuffer.h"
 #include "ofMain.h"
+
+#include <optional>
+#include <string>
 
 class ofApp: public ofBaseApp {
 public:
@@ -90,6 +95,29 @@ private:
 
 	/// Called (main thread) when a spawn config is activated via HTTP.
 	void onSpawnConfigActivate(const std::string & maskId, const std::string & configId);
+
+	// ── Project persistence ───────────────────────────────────────────────────
+
+	/// Active mask ID mirrored on the main thread after each successful reload.
+	std::string activeMaskId_ = "default";
+	/// Active spawn config ID reference (nullopt = default spawn channels).
+	std::optional<std::string> activeSpawnConfigId_;
+
+	/// Build a ProjectState snapshot from current runtime state.
+	ProjectState snapshotProjectState() const;
+	/// Apply a loaded ProjectState on the main thread (mask reload, projection, spawn config, sim restart).
+	void applyProjectState(const ProjectState & state);
+	/// Attempt to restore last_project.json at startup.
+	void restoreLastProject();
+
+	/// Mark project dirty so it is auto-saved after the debounce delay.
+	void markProjectDirty();
+	/// Called from update() — saves last_project.json if dirty and debounce has elapsed.
+	void tickProjectAutosave();
+
+	bool     projectDirty_      = false;
+	uint64_t projectDirtyAtMs_  = 0;
+	static constexpr uint64_t kProjectSaveDebounceMs = 1500;
 
 	struct PerfStats {
 		float updateMs = 0;

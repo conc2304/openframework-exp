@@ -48,6 +48,19 @@ public:
 		onSpawnConfigActivate_ = std::move(cb);
 	}
 
+	/// Callback receives projectId when a project load is requested via HTTP.
+	/// Called on the main thread from update(); handler should apply the project and broadcast result.
+	void setOnProjectLoad(std::function<void(const std::string &)> cb) {
+		onProjectLoad_ = std::move(cb);
+	}
+
+	/// Broadcast a project-loaded or project-load-failed event to all WebSocket clients.
+	void broadcastProjectLoaded(const std::string & projectId, bool ok, const std::string & error = {});
+
+	/// Called on the main thread whenever projection state changes (corners or placement).
+	/// Use this to drive project auto-save dirty marking.
+	void setOnProjectionChanged(std::function<void()> cb) { onProjectionChanged_ = std::move(cb); }
+
 	/// Returns localhost WebSocket URL.
 	std::string getLocalhostWsUrl() const;
 
@@ -68,6 +81,7 @@ public:
 	int onMaskImage(struct mg_connection * conn);
 	int onMaskLibraryApi(struct mg_connection * conn);
 	int onSpawnConfigsApi(struct mg_connection * conn);
+	int onProjectsApi(struct mg_connection * conn);
 	int onOptionsRequest(struct mg_connection * conn);
 	int onNotFound(struct mg_connection * conn);
 
@@ -130,6 +144,13 @@ private:
 	std::function<void()> onSimulationReset_;
 	std::function<void(const std::string &)> onMaskReload_;
 	std::function<void(const std::string &, const std::string &)> onSpawnConfigActivate_;
+	std::function<void(const std::string &)> onProjectLoad_;
+	std::function<void()> onProjectionChanged_;
+
+	// Project load queued from HTTP worker thread to main thread
+	mutable std::mutex projectLoadMutex_;
+	bool pendingProjectLoad_ = false;
+	std::string pendingProjectLoadId_;
 
 	// Tracks which mask is currently active (ID: "default" or filename in user-masks/).
 	std::string activeMaskId_     = "default";
