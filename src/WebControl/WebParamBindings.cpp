@@ -249,6 +249,23 @@ std::vector<WebParamBinding> makeMvpWebBindings(ControlRouter & router, ControlP
 	    {"defaultValue", false}, {"placement", "globalDrawer"},
 	    {"dependsOn", ofJson::array({{{"path", "layers.showMask"}, {"equals", true}, {"effect", "disable"}}})}
 	};
+	addInt("mask.collisionDilationPx", ControlKeys::kMaskCollisionDilationPx, "Collision Dilation", 0, 8, "Global");
+	out.back().uiManifest = {
+	    {"id", "mask.collisionDilationPx"}, {"path", "mask.collisionDilationPx"}, {"scope", "global"},
+	    {"label", "Collision Dilation (px)"}, {"category", "maskProcessing"}, {"categoryLabel", "Mask Processing"},
+	    {"categoryOrder", 95}, {"order", 10}, {"control", "number"}, {"layout", "full"},
+	    {"min", 0}, {"max", 8}, {"step", 1}, {"defaultValue", 2},
+	    {"placement", "globalDrawer"}, {"advanced", true},
+	    {"description", "Pixel padding added around mask obstacles when building the collision map particles test against. Lower values preserve narrow scanned/drawn channels; higher values add more wall padding."}
+	};
+	addBool("mask.autoReduceDilationForNarrowChannels", ControlKeys::kMaskAutoReduceDilationForNarrowChannels, "Auto-Reduce Dilation", "Global");
+	out.back().uiManifest = {
+	    {"id", "mask.autoReduceDilationForNarrowChannels"}, {"path", "mask.autoReduceDilationForNarrowChannels"}, {"scope", "global"},
+	    {"label", "Auto-Reduce Dilation"}, {"category", "maskProcessing"}, {"categoryLabel", "Mask Processing"},
+	    {"categoryOrder", 95}, {"order", 20}, {"control", "boolean"}, {"layout", "compact"},
+	    {"defaultValue", false}, {"placement", "globalDrawer"}, {"advanced", true},
+	    {"description", "When channels in the active mask are too narrow for the configured collision dilation, automatically retry with a smaller dilation radius instead of leaving particles stuck."}
+	};
 	addBool("layers.showParticles", ControlKeys::kLayersShowParticles, "Show Particles", "Global");
 	out.back().uiManifest = {
 	    {"id", "layers.showParticles"}, {"path", "layers.showParticles"}, {"scope", "global"},

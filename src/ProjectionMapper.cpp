@@ -150,9 +150,22 @@ void ProjectionMapper::ensureWarpGridTopology() {
 }
 
 void ProjectionMapper::updateWarpGridVertices(const ofTexture & texture) {
-	// Texture coordinates span the full source texture (output FBO).
-	const float tw = std::max(1.f, texture.getWidth());
-	const float th = std::max(1.f, texture.getHeight());
+	// Use the logical mask dimensions as the texture-coordinate extent so that the
+	// full source image is always sampled regardless of physical backing size.
+	// On macOS Retina/HiDPI, ofFbo::getTexture().getWidth/Height() returns the
+	// physical pixel size (2× logical), which would cause only the top-left quarter
+	// to be sampled if used directly.  maskInfo_ always holds the logical size.
+	const float tw = std::max(1.f, maskInfo_.width  > 0.f
+	    ? maskInfo_.width
+	    : static_cast<float>(texture.getWidth()));
+	const float th = std::max(1.f, maskInfo_.height > 0.f
+	    ? maskInfo_.height
+	    : static_cast<float>(texture.getHeight()));
+
+	ofLogNotice("ProjectionMapper") << "updateWarpGridVertices"
+	    << "  mask=" << maskInfo_.width << "x" << maskInfo_.height
+	    << "  texPhysical=" << texture.getWidth() << "x" << texture.getHeight()
+	    << "  tw=" << tw << " th=" << th;
 
 	// Destination output-pixel positions derived from image-space corners + placement.
 	const auto c = outputCorners();
@@ -183,8 +196,14 @@ void ProjectionMapper::rebuildMeshIfNeeded(const ofTexture & texture) {
 		return;
 	}
 	ensureWarpGridTopology();
-	const float tw = std::max(1.f, texture.getWidth());
-	const float th = std::max(1.f, texture.getHeight());
+	// Use the same logical dimensions as updateWarpGridVertices for dirty-checking
+	// so both paths agree on the canonical source extent.
+	const float tw = std::max(1.f, maskInfo_.width  > 0.f
+	    ? maskInfo_.width
+	    : static_cast<float>(texture.getWidth()));
+	const float th = std::max(1.f, maskInfo_.height > 0.f
+	    ? maskInfo_.height
+	    : static_cast<float>(texture.getHeight()));
 	if(!meshDirty_ && tw == lastTexW_ && th == lastTexH_) {
 		return;
 	}

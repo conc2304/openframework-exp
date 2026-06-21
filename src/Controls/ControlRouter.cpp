@@ -78,6 +78,8 @@ void ControlRouter::pullStateFromPanel() {
 	state_.layersShowMask = g.pShowMask.get();
 	state_.layersMaskOpacity = g.pMaskOpacity.get();
 	state_.layersMaskInvert = g.pInvertMask.get();
+	state_.maskCollisionDilationPx = g.pMaskCollisionDilationPx.get();
+	state_.maskAutoReduceDilation = g.pMaskAutoReduceDilation.get();
 	state_.layersShowParticles = g.pShowParticles.get();
 	state_.layersShowWetness = g.pShowWetness.get();
 	state_.layersShowWaterField = g.pShowWaterField.get();
@@ -299,6 +301,8 @@ void ControlRouter::syncStateFromPanelTrackingChanges() {
 	sb(ControlKeys::kLayersShowMask, g.pShowMask.get(), state_.layersShowMask);
 	sf(ControlKeys::kLayersMaskOpacity, g.pMaskOpacity.get(), state_.layersMaskOpacity);
 	sb(ControlKeys::kLayersMaskInvert, g.pInvertMask.get(), state_.layersMaskInvert);
+	si(ControlKeys::kMaskCollisionDilationPx, g.pMaskCollisionDilationPx.get(), state_.maskCollisionDilationPx);
+	sb(ControlKeys::kMaskAutoReduceDilationForNarrowChannels, g.pMaskAutoReduceDilation.get(), state_.maskAutoReduceDilation);
 	sb(ControlKeys::kLayersShowParticles, g.pShowParticles.get(), state_.layersShowParticles);
 	sb(ControlKeys::kLayersShowWetness, g.pShowWetness.get(), state_.layersShowWetness);
 	sb(ControlKeys::kLayersShowWaterField, g.pShowWaterField.get(), state_.layersShowWaterField);
@@ -983,6 +987,9 @@ bool ControlRouter::setInt(const std::string & key, int value, ControlSource sou
 	if(key == ControlKeys::kAppExperienceMode) {
 		return applyInt(key, value, g.pExperienceModeIndex, state_.appExperienceMode, source);
 	}
+	if(key == ControlKeys::kMaskCollisionDilationPx) {
+		return applyInt(key, value, g.pMaskCollisionDilationPx, state_.maskCollisionDilationPx, source);
+	}
 	if(key == ControlKeys::kWaterSpawnBandHeight) {
 		return applyInt(key, value, g.pSpawnBandHeight, state_.waterSpawnBandHeight, source);
 	}
@@ -1064,6 +1071,9 @@ bool ControlRouter::setBool(const std::string & key, bool value, ControlSource s
 	}
 	if(key == ControlKeys::kLayersMaskInvert) {
 		return applyBool(key, value, g.pInvertMask, state_.layersMaskInvert, source);
+	}
+	if(key == ControlKeys::kMaskAutoReduceDilationForNarrowChannels) {
+		return applyBool(key, value, g.pMaskAutoReduceDilation, state_.maskAutoReduceDilation, source);
 	}
 	if(key == ControlKeys::kLayersShowParticles) {
 		return applyBool(key, value, g.pShowParticles, state_.layersShowParticles, source);
@@ -1564,6 +1574,9 @@ int ControlRouter::getInt(const std::string & key) const {
 	if(key == ControlKeys::kAppExperienceMode) {
 		return state_.appExperienceMode;
 	}
+	if(key == ControlKeys::kMaskCollisionDilationPx) {
+		return state_.maskCollisionDilationPx;
+	}
 	if(key == ControlKeys::kWaterSpawnBandHeight) {
 		return state_.waterSpawnBandHeight;
 	}
@@ -1639,6 +1652,9 @@ bool ControlRouter::getBool(const std::string & key) const {
 	}
 	if(key == ControlKeys::kLayersMaskInvert) {
 		return state_.layersMaskInvert;
+	}
+	if(key == ControlKeys::kMaskAutoReduceDilationForNarrowChannels) {
+		return state_.maskAutoReduceDilation;
 	}
 	if(key == ControlKeys::kLayersShowParticles) {
 		return state_.layersShowParticles;

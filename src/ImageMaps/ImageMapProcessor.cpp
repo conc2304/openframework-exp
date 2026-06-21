@@ -1,5 +1,6 @@
 #include "ImageMapProcessor.h"
 #include "Core/AppConfig.h"
+#include <sys/stat.h>
 #include "ofUtils.h"
 #include <algorithm>
 #include <cmath>
@@ -7,13 +8,135 @@
 namespace {
 
 constexpr int kStoneThreshold = 128;
-/// Morphological expansion for collision (1–3 px); middle value keeps Rock Pi cost low.
-constexpr int kCollisionDilateRadius = 2;
 constexpr int kAttractionBlurRadius = 2;
 constexpr int kAttractionBlurPasses = 3;
+/// Minimum p25 clearance (in collision-map px) considered safe for traversal at the default
+/// padding used by particle collision. Below this, channels are flagged narrow/likely-clogging.
+constexpr float kMinSafeP25ClearancePx = 1.5f;
 
 inline int clampi(int v, int lo, int hi) {
 	return v < lo ? lo : (v > hi ? hi : v);
+}
+
+/// Chebyshev distance transform from each traversable (collision==0) pixel to the nearest
+/// blocked (collision>=128) pixel, via two-pass chamfer propagation. O(w*h), single allocation;
+/// cheap enough to run once per mask reload (not per frame) even on Rock Pi.
+void chamferDistanceToBlocked(const ofPixels & collisionPix, int w, int h, std::vector<float> & outDist) {
+	const float kBig = static_cast<float>(w + h);
+	outDist.assign(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), kBig);
+	for(int y = 0; y < h; ++y) {
+		for(int x = 0; x < w; ++x) {
+			if(collisionPix.getColor(x, y).r >= 128) {
+				outDist[static_cast<std::size_t>(y) * w + x] = 0.f;
+			}
+		}
+	}
+	// Forward pass (top-left to bottom-right).
+	for(int y = 0; y < h; ++y) {
+		for(int x = 0; x < w; ++x) {
+			float & d = outDist[static_cast<std::size_t>(y) * w + x];
+			if(x > 0) d = std::min(d, outDist[static_cast<std::size_t>(y) * w + (x - 1)] + 1.f);
+			if(y > 0) d = std::min(d, outDist[static_cast<std::size_t>(y - 1) * w + x] + 1.f);
+			if(x > 0 && y > 0) d = std::min(d, outDist[static_cast<std::size_t>(y - 1) * w + (x - 1)] + 1.f);
+			if(x < w - 1 && y > 0) d = std::min(d, outDist[static_cast<std::size_t>(y - 1) * w + (x + 1)] + 1.f);
+		}
+	}
+	// Backward pass (bottom-right to top-left).
+	for(int y = h - 1; y >= 0; --y) {
+		for(int x = w - 1; x >= 0; --x) {
+			float & d = outDist[static_cast<std::size_t>(y) * w + x];
+			if(x < w - 1) d = std::min(d, outDist[static_cast<std::size_t>(y) * w + (x + 1)] + 1.f);
+			if(y < h - 1) d = std::min(d, outDist[static_cast<std::size_t>(y + 1) * w + x] + 1.f);
+			if(x < w - 1 && y < h - 1) d = std::min(d, outDist[static_cast<std::size_t>(y + 1) * w + (x + 1)] + 1.f);
+			if(x > 0 && y < h - 1) d = std::min(d, outDist[static_cast<std::size_t>(y + 1) * w + (x - 1)] + 1.f);
+		}
+	}
+}
+
+float percentileOf(std::vector<float> & sorted, float p01) {
+	if(sorted.empty()) {
+		return 0.f;
+	}
+	const float idxF = p01 * static_cast<float>(sorted.size() - 1);
+	const std::size_t idx = static_cast<std::size_t>(std::lround(idxF));
+	return sorted[std::min(idx, sorted.size() - 1)];
+}
+
+/// Builds diagnostics from a precomputed clearance field (distance-to-blocked per pixel) and the
+/// final binary collision map. Traversable pixels are those with collision < 128.
+MaskClearanceDiagnostics computeDiagnosticsFromClearance(const std::vector<float> & clearance,
+	int w, int h, int dilationPx) {
+	MaskClearanceDiagnostics d;
+	d.sourceWidth = w;
+	d.sourceHeight = h;
+	d.collisionWidth = w;
+	d.collisionHeight = h;
+	d.collisionDilationPx = dilationPx;
+
+	std::vector<float> traversableClearances;
+	traversableClearances.reserve(clearance.size());
+	int blocked = 0;
+	for(const float c: clearance) {
+		if(c > 0.f) {
+			traversableClearances.push_back(c);
+		} else {
+			++blocked;
+		}
+	}
+	d.traversablePixels = static_cast<int>(traversableClearances.size());
+	d.blockedPixels = blocked;
+
+	if(traversableClearances.empty()) {
+		d.warnings.push_back("No traversable pixels in collision map; mask may be fully blocked or inverted incorrectly.");
+		return d;
+	}
+
+	std::sort(traversableClearances.begin(), traversableClearances.end());
+	d.minClearancePx = traversableClearances.front();
+	d.p10ClearancePx = percentileOf(traversableClearances, 0.10f);
+	d.p25ClearancePx = percentileOf(traversableClearances, 0.25f);
+	d.medianClearancePx = percentileOf(traversableClearances, 0.50f);
+	d.p75ClearancePx = percentileOf(traversableClearances, 0.75f);
+	d.maxClearancePx = traversableClearances.back();
+
+	d.likelyTooNarrow = d.p25ClearancePx < kMinSafeP25ClearancePx;
+	if(d.likelyTooNarrow) {
+		d.warnings.push_back(
+			"Collision dilation may be too aggressive for this mask; many channels are nearly closed. "
+			"Try reducing mask.collisionDilationPx.");
+	}
+	return d;
+}
+
+/// Chebyshev (max) dilation of `stonePix` into `outCollisionPix` at the given radius.
+void dilateStoneIntoCollision(const ofPixels & stonePix, ofPixels & outCollisionPix, int w, int h, int dilationPx) {
+	for(int y = 0; y < h; ++y) {
+		for(int x = 0; x < w; ++x) {
+			uint8_t mx = 0;
+			for(int dy = -dilationPx; dy <= dilationPx; ++dy) {
+				for(int dx = -dilationPx; dx <= dilationPx; ++dx) {
+					const int sx = clampi(x + dx, 0, w - 1);
+					const int sy = clampi(y + dy, 0, h - 1);
+					mx = std::max(mx, stonePix.getColor(sx, sy).r);
+				}
+			}
+			outCollisionPix.setColor(x, y, ofColor(mx));
+		}
+	}
+}
+
+void logMaskDiagnostics(const MaskClearanceDiagnostics & d, uint64_t analysisMs) {
+	ofLogNotice("MaskDiagnostics") << "source=" << d.sourceWidth << "x" << d.sourceHeight
+		<< " collision=" << d.collisionWidth << "x" << d.collisionHeight
+		<< " dilation=" << d.collisionDilationPx << "px";
+	ofLogNotice("MaskDiagnostics") << "traversable=" << d.traversablePixels << " blocked=" << d.blockedPixels;
+	ofLogNotice("MaskDiagnostics") << "clearancePx min=" << d.minClearancePx << " p10=" << d.p10ClearancePx
+		<< " p25=" << d.p25ClearancePx << " median=" << d.medianClearancePx
+		<< " p75=" << d.p75ClearancePx << " max=" << d.maxClearancePx;
+	for(const auto & w: d.warnings) {
+		ofLogWarning("MaskDiagnostics") << "WARNING " << w;
+	}
+	ofLogNotice("MaskDiagnostics") << "clearance analysis completed in " << analysisMs << " ms";
 }
 
 inline float luminanceOf(const ofColor & c) {
@@ -80,6 +203,9 @@ bool ImageMapProcessor::tryLoad(const std::string & dataRelativePath) {
 }
 
 bool ImageMapProcessor::tryLoadAbs(const std::string & absPath) {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+	const uint64_t diskT0 = ofGetElapsedTimeMillis();
+#endif
 	if(!ofFile::doesFileExist(absPath)) {
 		mask.clear();
 		if(!sAnnouncedMaskUnavailable) {
@@ -114,6 +240,10 @@ bool ImageMapProcessor::tryLoadAbs(const std::string & absPath) {
 
 	sAnnouncedMaskUnavailable = false;
 	ofLogNotice("ImageMapProcessor") << "Loaded mask " << absPath;
+#if OFXOF_DEBUG_MASK_ACTIVATION
+	const uint64_t diskT1 = ofGetElapsedTimeMillis();
+	ofLogNotice("MaskActivation") << "phase=diskLoadAndGpuUpload ms=" << (diskT1 - diskT0) << " size=" << absPath;
+#endif
 	return true;
 }
 
@@ -147,7 +277,31 @@ void ImageMapProcessor::setInvertMask(bool invert) {
 	}
 }
 
+void ImageMapProcessor::setCollisionDilationPx(int dilationPx) {
+	const int clamped = clampi(dilationPx, 0, 8);
+	if(collisionDilationPx_ == clamped) {
+		return;
+	}
+	collisionDilationPx_ = clamped;
+	if(loaded) {
+		processDerivedMaps();
+	}
+}
+
+void ImageMapProcessor::setAutoReduceDilationForNarrowChannels(bool enabled) {
+	if(autoReduceDilationForNarrowChannels_ == enabled) {
+		return;
+	}
+	autoReduceDilationForNarrowChannels_ = enabled;
+	if(loaded) {
+		processDerivedMaps();
+	}
+}
+
 void ImageMapProcessor::processDerivedMaps() {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+	const uint64_t procT0 = ofGetElapsedTimeMillis();
+#endif
 	clearDerivedMaps();
 
 	if(!loaded || !drawableImage(mask)) {
@@ -157,6 +311,76 @@ void ImageMapProcessor::processDerivedMaps() {
 
 	const int w = mask.getWidth();
 	const int h = mask.getHeight();
+	
+	// Try to load from cache
+	struct stat st;
+	ProcessedMaskCacheKey cacheKey;
+	cacheKey.absPath = activeMaskAbsPath_;
+	cacheKey.invertMask = invertMask_;
+	cacheKey.collisionDilationPx = collisionDilationPx_;
+
+	if(stat(cacheKey.absPath.c_str(), &st) == 0) {
+		cacheKey.fileModTimeMs = static_cast<std::uint64_t>(st.st_mtime) * 1000;
+		cacheKey.fileSizeBytes = static_cast<std::uint64_t>(st.st_size);
+	}
+	
+	if(auto cached = processedMaskCache_.get(cacheKey)) {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		ofLogNotice("MaskActivation") << "phase=processDerivedMapsCache cache=hit";
+#endif
+		// Restore from cache
+		stoneMask.allocate(cached->width, cached->height, OF_IMAGE_COLOR);
+		groutMask.allocate(cached->width, cached->height, OF_IMAGE_COLOR);
+		collisionMask.allocate(cached->width, cached->height, OF_IMAGE_COLOR);
+		groutAttraction.allocate(cached->width, cached->height, OF_IMAGE_GRAYSCALE);
+		boundaryNormals.allocate(cached->width, cached->height, OF_IMAGE_COLOR_ALPHA);
+		
+		// Copy pixel data
+		std::memcpy(stoneMask.getPixels().getData(), cached->stoneMaskPixels.data(), cached->stoneMaskPixels.size());
+		std::memcpy(groutMask.getPixels().getData(), cached->groutMaskPixels.data(), cached->groutMaskPixels.size());
+		std::memcpy(collisionMask.getPixels().getData(), cached->collisionMaskPixels.data(), cached->collisionMaskPixels.size());
+		std::memcpy(groutAttraction.getPixels().getData(), cached->groutAttractionPixels.data(), cached->groutAttractionPixels.size() * sizeof(float));
+		std::memcpy(boundaryNormals.getPixels().getData(), cached->boundaryNormalsPixels.data(), cached->boundaryNormalsPixels.size() * sizeof(float));
+		
+		// Update GPU textures
+		stoneMask.update();
+		groutMask.update();
+		collisionMask.update();
+		groutAttraction.update();
+		boundaryNormals.update();
+		
+		// Rebuild debug version of normals
+		boundaryNormalsDbg.allocate(cached->width, cached->height, OF_IMAGE_COLOR);
+		auto* normDbg = boundaryNormalsDbg.getPixels().getData();
+		auto* norm = boundaryNormals.getPixels().getData();
+		for(int i = 0; i < cached->width * cached->height; ++i) {
+			normDbg[i*3+0] = static_cast<uint8_t>(std::clamp(127.5f + 127.5f * norm[i*4+0], 0.f, 255.f));
+			normDbg[i*3+1] = static_cast<uint8_t>(std::clamp(127.5f + 127.5f * norm[i*4+1], 0.f, 255.f));
+			normDbg[i*3+2] = 128;
+		}
+		boundaryNormalsDbg.update();
+
+		derivedReady = true;
+
+		{
+			const uint64_t diagT0 = ofGetElapsedTimeMillis();
+			std::vector<float> clearance;
+			chamferDistanceToBlocked(collisionMask.getPixels(), cached->width, cached->height, clearance);
+			lastDiagnostics_ = computeDiagnosticsFromClearance(clearance, cached->width, cached->height, collisionDilationPx_);
+			const uint64_t diagT1 = ofGetElapsedTimeMillis();
+			logMaskDiagnostics(lastDiagnostics_, diagT1 - diagT0);
+		}
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		const uint64_t procT1 = ofGetElapsedTimeMillis();
+		ofLogNotice("MaskActivation") << "phase=processDerivedMapsCache ms=" << (procT1 - procT0) << " cache=hit";
+#endif
+		return;
+	}
+#if OFXOF_DEBUG_MASK_ACTIVATION
+	else {
+		ofLogNotice("MaskActivation") << "phase=processDerivedMapsCache cache=miss";
+	}
+#endif
 	if(w <= 0 || h <= 0) {
 		ofLogWarning("ImageMapProcessor") << "Invalid mask dimensions.";
 		return;
@@ -185,20 +409,43 @@ void ImageMapProcessor::processDerivedMaps() {
 		}
 	}
 
-	// Collision = dilated stone (Chebyshev neighborhood).
-	for(int y = 0; y < h; ++y) {
-		for(int x = 0; x < w; ++x) {
-			uint8_t mx = 0;
-			for(int dy = -kCollisionDilateRadius; dy <= kCollisionDilateRadius; ++dy) {
-				for(int dx = -kCollisionDilateRadius; dx <= kCollisionDilateRadius; ++dx) {
-					const int sx = clampi(x + dx, 0, w - 1);
-					const int sy = clampi(y + dy, 0, h - 1);
-					mx = std::max(mx, stonePix.getColor(sx, sy).r);
-				}
+	// Collision = dilated stone (Chebyshev neighborhood). Dilation radius is configurable
+	// (mask.collisionDilationPx); when auto-reduce is enabled, retry with smaller radii if the
+	// configured radius leaves the mask's narrowest channels (p25 clearance) unsafe.
+	const uint64_t diagT0 = ofGetElapsedTimeMillis();
+	int appliedDilationPx = collisionDilationPx_;
+	std::vector<float> clearance;
+	auto dilateAndMeasure = [&](int dilationPx) {
+		dilateStoneIntoCollision(stonePix, collPix, w, h, dilationPx);
+		chamferDistanceToBlocked(collPix, w, h, clearance);
+		return computeDiagnosticsFromClearance(clearance, w, h, dilationPx);
+	};
+
+	MaskClearanceDiagnostics diag = dilateAndMeasure(appliedDilationPx);
+	if(autoReduceDilationForNarrowChannels_ && diag.likelyTooNarrow) {
+		for(int candidate = appliedDilationPx - 1; candidate >= 0; --candidate) {
+			MaskClearanceDiagnostics candidateDiag = dilateAndMeasure(candidate);
+			appliedDilationPx = candidate;
+			diag = candidateDiag;
+			if(!diag.likelyTooNarrow) {
+				break;
 			}
-			collPix.setColor(x, y, ofColor(mx));
 		}
+		if(diag.likelyTooNarrow) {
+			diag.warnings.push_back(
+				"Auto-reduce reached dilation=0 and the mask is still narrow; channels may be too thin for reliable particle traversal.");
+		} else {
+			ofLogNotice("MaskDiagnostics") << "autoReduce=true requestedDilation=" << collisionDilationPx_
+				<< " appliedDilation=" << appliedDilationPx;
+		}
+	} else if(diag.likelyTooNarrow) {
+		diag.warnings.push_back(
+			"Auto-reduce is disabled; enable mask.autoReduceDilationForNarrowChannels or lower mask.collisionDilationPx manually.");
 	}
+	const uint64_t diagT1 = ofGetElapsedTimeMillis();
+	diag.maskId = activeMaskAbsPath_;
+	lastDiagnostics_ = diag;
+	logMaskDiagnostics(diag, diagT1 - diagT0);
 
 	const size_t nPix = static_cast<size_t>(w) * static_cast<size_t>(h);
 	blurPing.resize(nPix);
@@ -266,16 +513,60 @@ void ImageMapProcessor::processDerivedMaps() {
 	boundaryNormalsDbg.update();
 
 	derivedReady = true;
-	ofLogNotice("ImageMapProcessor") << "Derived maps " << w << "x" << h << " (dilate r=" << kCollisionDilateRadius
+	
+	// Save to cache for future activations
+	ProcessedMaskCacheEntry cacheEntry;
+	cacheEntry.width = w;
+	cacheEntry.height = h;
+	cacheEntry.cachedAtMs = ofGetElapsedTimeMillis();
+	
+	auto& stonePixels = stoneMask.getPixels();
+	cacheEntry.stoneMaskPixels.assign(stonePixels.getData(), stonePixels.getData() + stonePixels.size());
+	
+	auto& groutPixels = groutMask.getPixels();
+	cacheEntry.groutMaskPixels.assign(groutPixels.getData(), groutPixels.getData() + groutPixels.size());
+	
+	auto& collisionPixels = collisionMask.getPixels();
+	cacheEntry.collisionMaskPixels.assign(collisionPixels.getData(), collisionPixels.getData() + collisionPixels.size());
+	
+	auto& attrPixels = groutAttraction.getPixels();
+	cacheEntry.groutAttractionPixels.assign(reinterpret_cast<float*>(attrPixels.getData()), 
+	                                          reinterpret_cast<float*>(attrPixels.getData()) + w*h);
+	
+	auto& normPixels = boundaryNormals.getPixels();
+	cacheEntry.boundaryNormalsPixels.assign(reinterpret_cast<float*>(normPixels.getData()), 
+	                                          reinterpret_cast<float*>(normPixels.getData()) + w*h*2);
+	
+	if(cacheKey.absPath == activeMaskAbsPath_) {
+		// Cache key reflects the actually-applied dilation (post auto-reduce), so a later
+		// reload with the same configured radius but different auto-reduce outcome won't
+		// incorrectly hit a stale cache entry built at a different effective radius.
+		ProcessedMaskCacheKey appliedKey = cacheKey;
+		appliedKey.collisionDilationPx = appliedDilationPx;
+		processedMaskCache_.put(appliedKey, cacheEntry);
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		ofLogNotice("MaskActivation") << "phase=processDerivedMaps cache_saved";
+#endif
+	}
+
+#if OFXOF_DEBUG_MASK_ACTIVATION
+	const uint64_t procT1 = ofGetElapsedTimeMillis();
+	ofLogNotice("MaskActivation") << "phase=processDerivedMapsTotal ms=" << (procT1 - procT0);
+#endif
+	ofLogNotice("ImageMapProcessor") << "Derived maps " << w << "x" << h << " (dilate r=" << appliedDilationPx
 									 << ", blur passes=" << kAttractionBlurPasses << ").";
 }
 
 void ImageMapProcessor::rebuildSpawnChannels(int bandHeightSim, int minChannelWidthSim) {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+	const uint64_t rebuildT0 = ofGetElapsedTimeMillis();
+#endif
 	spawnChannels.clear();
-	if(!derivedReady || !groutMask.isAllocated()) {
+	if(!derivedReady || !groutMask.isAllocated() || !collisionMask.isAllocated()) {
 		return;
 	}
 	const ofPixels & gp = groutMask.getPixels();
+	const ofPixels & cp = collisionMask.getPixels();
 	const int mw = gp.getWidth();
 	const int mh = gp.getHeight();
 	if(mw <= 0 || mh <= 0) {
@@ -300,12 +591,16 @@ void ImageMapProcessor::rebuildSpawnChannels(int bandHeightSim, int minChannelWi
 		outY = clampi(static_cast<int>(v), 0, mh - 1);
 	};
 
+	// A spawn pixel is valid only if it's open in the grout (artistic placement) map AND
+	// traversable in the final collision map. Without the collision check, particles can spawn
+	// into channels the dilated collision map immediately treats as blocked (causing clogging
+	// right at the spawn point).
 	for(int sx = 0; sx < simW; ++sx) {
 		for(int sy = 0; sy < band; ++sy) {
 			int ix = 0;
 			int iy = 0;
 			simToMap(sx, sy, ix, iy);
-			if(gp.getColor(ix, iy).r >= 128) {
+			if(gp.getColor(ix, iy).r >= 128 && cp.getColor(ix, iy).r < 128) {
 				colValid[static_cast<std::size_t>(sx)] = 1;
 				break;
 			}
@@ -323,6 +618,10 @@ void ImageMapProcessor::rebuildSpawnChannels(int bandHeightSim, int minChannelWi
 			const int width = x1 - x0 + 1;
 			if(width >= minW) {
 				spawnChannels.push_back(SpawnChannel {x0, x1});
+#if OFXOF_DEBUG_MASK_ACTIVATION
+	const uint64_t rebuildT1 = ofGetElapsedTimeMillis();
+	ofLogNotice("MaskActivation") << "phase=rebuildSpawnChannels ms=" << (rebuildT1 - rebuildT0);
+#endif
 			}
 			runStart = -1;
 		}
@@ -377,9 +676,10 @@ void ImageMapProcessor::clearActiveSpawnConfig() {
 
 std::vector<SpawnChannel> ImageMapProcessor::scanRegionForChannels(const SpawnRegion & region, int minChannelWidthSim) const {
 	const ofPixels & gp = groutMask.getPixels();
+	const ofPixels & cp = collisionMask.getPixels();
 	const int mw = static_cast<int>(gp.getWidth());
 	const int mh = static_cast<int>(gp.getHeight());
-	if(mw <= 0 || mh <= 0) {
+	if(mw <= 0 || mh <= 0 || !collisionMask.isAllocated()) {
 		return {};
 	}
 
@@ -412,7 +712,7 @@ std::vector<SpawnChannel> ImageMapProcessor::scanRegionForChannels(const SpawnRe
 		for(int sy = ry; sy <= ry2; ++sy) {
 			int ix = 0, iy = 0;
 			simToMap(sx, sy, ix, iy);
-			if(gp.getColor(ix, iy).r >= 128) {
+			if(gp.getColor(ix, iy).r >= 128 && cp.getColor(ix, iy).r < 128) {
 				colValid[static_cast<std::size_t>(sx - rx)] = 1;
 				break;
 			}

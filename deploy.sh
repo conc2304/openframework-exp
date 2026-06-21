@@ -10,6 +10,6 @@ rsync -avz --no-times --delete \
   conc@192.168.0.26:~/openFrameworks/apps/myApps/FireplaceWaterfall/
 
 echo "Building on Pi..."
-ssh conc@192.168.0.26 "cd ~/openFrameworks/apps/myApps/FireplaceWaterfall && make -j4"
+ssh conc@192.168.0.26 "cd ~/openFrameworks/apps/myApps/FireplaceWaterfall && make -j3"
 
 echo "Done!"

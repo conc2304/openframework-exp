@@ -66,6 +66,13 @@ void ofApp::setup() {
   webControl_.setOnProjectionChanged([this]() {
     markProjectDirty();
   });
+  webControl_.setOnMaskSelectionModeChanged([this](bool active) {
+    // Mask selection mode toggled via WebSocket
+    // The pause/resume logic happens in the update() loop
+#if OFXOF_DEBUG_MASK_ACTIVATION
+    ofLogNotice("ofApp") << "Mask selection mode callback: active=" << active;
+#endif
+  });
   presets.setControlRouter(&controlRouter);
   presets.setOnPresetSelected([this]() { restartSimulation(); });
 
@@ -151,14 +158,51 @@ void ofApp::setExperienceMode(ExperienceMode m) {
 }
 
 void ofApp::reloadAssets() {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t reloadT0 = ofGetElapsedTimeMillis();
+  const std::string activeMaskId = webControl_.activeMaskIdSnapshot();
+  ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=reloadAssetsStart";
+#endif
   ofLogNotice("ofApp")
       << "Reload from disk (shift+r): mask, presets, calibration, sim buffers…";
 
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t loadT0 = ofGetElapsedTimeMillis();
+#endif
   imageMaps.reload();
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t loadT1 = ofGetElapsedTimeMillis();
+  ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=imageMapsReload ms=" << (loadT1 - loadT0);
+#endif
   imageMaps.clearActiveSpawnConfig();
+  // Sync dilation/auto-reduce from ControlState before processing — update()'s hasChanged()
+  // watchers only fire on subsequent edits, not on this explicit reload path. These setters
+  // internally call processDerivedMaps() only when the stored value actually changes, so we
+  // still need one unconditional processDerivedMaps() call afterward to cover the case where
+  // both values already matched (no setter fired) for the newly reloaded mask.
+  const ControlState& cs = controlRouter.state();
+  imageMaps.setAutoReduceDilationForNarrowChannels(cs.maskAutoReduceDilation);
+  imageMaps.setCollisionDilationPx(cs.maskCollisionDilationPx);
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t derivedT0 = ofGetElapsedTimeMillis();
+#endif
   imageMaps.processDerivedMaps();
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t derivedT1 = ofGetElapsedTimeMillis();
+  ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=processDerivedMaps ms=" << (derivedT1 - derivedT0);
+#endif
   if (imageMaps.isLoaded()) {
     ofLogNotice("ofApp") << "Mask image: loaded.";
+    const MaskClearanceDiagnostics& diag = imageMaps.getLastClearanceDiagnostics();
+    webControl_.broadcastMaskDiagnostics(
+        webControl_.activeMaskIdSnapshot(),
+        diag.sourceWidth, diag.sourceHeight,
+        diag.collisionWidth, diag.collisionHeight,
+        diag.collisionDilationPx,
+        diag.traversablePixels, diag.blockedPixels,
+        diag.minClearancePx, diag.p10ClearancePx, diag.p25ClearancePx,
+        diag.medianClearancePx, diag.p75ClearancePx, diag.maxClearancePx,
+        diag.likelyTooNarrow, diag.warnings);
   } else {
     mapDebugView = AppTypes::MapDebugView::None;
   }
@@ -171,14 +215,28 @@ void ofApp::reloadAssets() {
 
   const int sw = AppConfig::SIM_WIDTH;
   const int sh = AppConfig::SIM_HEIGHT;
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t setupT0 = ofGetElapsedTimeMillis();
+#endif
   collisionField.setup(sw, sh);
   groutField.setup(sw, sh);
   particles.setup();
   particles.clearSpawnRegions();
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t setupT1 = ofGetElapsedTimeMillis();
+  ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=collisionAndParticleSetup ms=" << (setupT1 - setupT0);
+#endif
   if (imageMaps.hasDerivedMaps()) {
     const ControlState& rs = controlRouter.state();
+#if OFXOF_DEBUG_MASK_ACTIVATION
+    const uint64_t spawnT0 = ofGetElapsedTimeMillis();
+#endif
     imageMaps.rebuildSpawnChannels(rs.waterSpawnBandHeight,
                                    rs.waterMinSpawnChannelWidth);
+#if OFXOF_DEBUG_MASK_ACTIVATION
+    const uint64_t spawnT1 = ofGetElapsedTimeMillis();
+    ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=rebuildSpawnChannels ms=" << (spawnT1 - spawnT0);
+#endif
     cachedSpawnBandHeight_ = rs.waterSpawnBandHeight;
     cachedMinSpawnChannelWidth_ = rs.waterMinSpawnChannelWidth;
     if (!imageMaps.getSpawnChannels().empty()) {
@@ -191,8 +249,15 @@ void ofApp::reloadAssets() {
     cachedMinSpawnChannelWidth_ = -1;
     particles.setSpawnChannels(nullptr);
   }
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t wetT0 = ofGetElapsedTimeMillis();
+#endif
   wetness.setup(sw, sh, AppConfig::wetnessDownsample());
   water.setup(sw, sh, AppConfig::waterFieldDownsample());
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t wetT1 = ofGetElapsedTimeMillis();
+  ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=wetnessAndWaterSetup ms=" << (wetT1 - wetT0);
+#endif
 
   ofLogNotice("ofApp") << "Wetness buffer (sim/downsample): " << sw << "x" << sh
                        << " / " << AppConfig::wetnessDownsample() << " -> "
@@ -200,9 +265,16 @@ void ofApp::reloadAssets() {
                        << " | particle pool: " << particles.poolSize();
   ofLogNotice("ofApp") << "Water field grid: " << water.bufferWidth() << "x"
                        << water.bufferHeight();
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t endT0 = ofGetElapsedTimeMillis();
+#endif
   ofLogNotice("ofApp") << "Reload finished.";
 
   tronMode.setMaps(&imageMaps);
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t endT1 = ofGetElapsedTimeMillis();
+  ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=modeUpdates ms=" << (endT1 - endT0);
+#endif
   pacmanAutoMode.setMaps(&imageMaps);
   pacmanPlayerMode.setMaps(&imageMaps);
   fireMode.setMaps(&imageMaps);
@@ -236,6 +308,10 @@ void ofApp::reloadAssets() {
                          << "'  maskPx=" << sz.x << "x" << sz.y
                          << "  sourceFbo=" << fboW << "x" << fboH
                          << "  outputWindow=" << ofGetWidth() << "x" << ofGetHeight();
+#if OFXOF_DEBUG_MASK_ACTIVATION
+    const uint64_t reloadT1 = ofGetElapsedTimeMillis();
+    ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=reloadAssetsTotal ms=" << (reloadT1 - reloadT0) << " size=" << sz.x << "x" << sz.y;
+#endif
   }
 }
 
@@ -438,6 +514,19 @@ void ofApp::update() {
     cachedMinSpawnChannelWidth_ = -1;
   }
 
+  if (controlRouter.hasChanged(ControlKeys::kMaskAutoReduceDilationForNarrowChannels)) {
+    // Apply the auto-reduce flag before the dilation radius so a simultaneous change to both
+    // (e.g. preset load) only triggers one reprocess with the final combination.
+    imageMaps.setAutoReduceDilationForNarrowChannels(cs.maskAutoReduceDilation);
+    cachedSpawnBandHeight_ = -1;
+    cachedMinSpawnChannelWidth_ = -1;
+  }
+  if (controlRouter.hasChanged(ControlKeys::kMaskCollisionDilationPx)) {
+    imageMaps.setCollisionDilationPx(cs.maskCollisionDilationPx);
+    cachedSpawnBandHeight_ = -1;
+    cachedMinSpawnChannelWidth_ = -1;
+  }
+
   // UI can change the experience mode (mirrored into ControlState each frame).
   const int em = std::clamp(cs.appExperienceMode, 0, 6);
   const ExperienceMode guiMode = static_cast<ExperienceMode>(em);
@@ -599,10 +688,12 @@ void ofApp::update() {
   colorTunables_.collisionGradient =
       ColorGradient::fromJson(gui.pColorCollisionGradient);
 
-  if (experienceMode == ExperienceMode::Water) {
-    colorSystem_.update(dt);
-    wetness.applyDecayAndDiffuse(dt, wetParams);
-    particles.update(dt, tunables, simRunning, collMaps, groutMaps, &wetness,
+  // Skip expensive simulation updates while browsing masks in selection mode
+  if (!webControl_.getMaskSelectionModeActive()) {
+    if (experienceMode == ExperienceMode::Water) {
+      colorSystem_.update(dt);
+      wetness.applyDecayAndDiffuse(dt, wetParams);
+      particles.update(dt, tunables, simRunning, collMaps, groutMaps, &wetness,
                      &wetParams, &water, &waterParams, &colorTunables_, &colorSystem_);
     if (water.isAllocated()) {
       water.advance(dt, waterParams, wetParams);
@@ -722,6 +813,7 @@ void ofApp::update() {
     inkMode.update(dt);
   }
 
+  }  // End of mask selection mode pause
   const float rawUpdateMs = (ofGetElapsedTimeMicros() - perfT0) / 1000.f;
   perf_.updateMs += (rawUpdateMs - perf_.updateMs) * 0.1f;
 }
@@ -812,12 +904,13 @@ void ofApp::draw() {
 
 void ofApp::drawScene() {
   const ControlState& rc = controlRouter.state();
-  // The source FBO is now sized to the active mask image (maskW x maskH), so
-  // the scene viewport exactly matches the image content — no letterboxing.
-  // ofGetWidth/Height return the current render target size (the FBO) when
-  // called inside fbo.begin()…fbo.end().
-  const ofRectangle viewport{0, 0, static_cast<float>(ofGetWidth()),
-                             static_cast<float>(ofGetHeight())};
+  // drawScene() is called while rendering into finalSceneFbo. ofGetWidth()/ofGetHeight()
+  // still report the window size even inside fbo.begin()…fbo.end(), so use the
+  // tracked source FBO dimensions for scene-space layout.
+  const ofRectangle viewport{
+      0, 0,
+      static_cast<float>(sourceFboW_ > 0 ? sourceFboW_ : ofGetWidth()),
+      static_cast<float>(sourceFboH_ > 0 ? sourceFboH_ : ofGetHeight())};
   // Always use FullScreen fit inside the source FBO so the mask fills it
   // without gutters.  The appImageFit toggle previously controlled centered vs
   // full-screen letterboxing, but that distinction is now meaningless at the

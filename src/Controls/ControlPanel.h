@@ -36,6 +36,12 @@ public:
 	/// 0..1 alpha applied when drawing the base mask (global, all experiences).
 	ofParameter<float> pMaskOpacity {"maskOpacity", 1.0f, 0.0f, 1.0f};
 	ofParameter<bool> pInvertMask {"invertMask", false};
+	/// Morphological dilation (px) applied to the stone mask to build the collision map particles
+	/// actually test against; narrower values preserve thin scanned/drawn channels.
+	ofParameter<int> pMaskCollisionDilationPx {"maskCollisionDilationPx", 2, 0, 8};
+	/// When enabled, processDerivedMaps() retries with smaller dilation if the configured radius
+	/// leaves the mask's narrowest channels unsafe for particle traversal.
+	ofParameter<bool> pMaskAutoReduceDilation {"maskAutoReduceDilation", false};
 	ofParameter<bool> pShowParticles {"showParticles", true};
 	ofParameter<bool> pShowWetness {"showWetness", true};
 	ofParameter<bool> pShowWaterField {"showWaterField", true};

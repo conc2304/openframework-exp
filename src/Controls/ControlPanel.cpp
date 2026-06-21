@@ -54,6 +54,8 @@ void ControlPanel::setup(PresetManager & presets) {
 	collisionGroup.add(pSurfaceFriction);
 	collisionGroup.add(pSlideStrength);
 	collisionGroup.add(pCollisionRandomness);
+	collisionGroup.add(pMaskCollisionDilationPx);
+	collisionGroup.add(pMaskAutoReduceDilation);
 
 	groutGroup.setName("Grout");
 	groutGroup.add(pGroutCaptureStrength);

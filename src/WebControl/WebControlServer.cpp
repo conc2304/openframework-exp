@@ -4,6 +4,7 @@
 #include "Controls/PresetManager.h"
 #include "Project/ProjectStore.h"
 #include "ProjectionMapper.h"
+#include "Core/AppConfig.h"
 #include "SpawnConfig/SpawnConfigManager.h"
 #include "glm/glm.hpp"
 
@@ -233,6 +234,8 @@ void WebControlServer::update() {
 	std::string maskPath;
 	std::string snapshotMaskId;
 	bool doReload = false;
+	bool doMaskChangedConfirm = false;
+	std::string maskChangedConfirmId;
 	{
 		std::lock_guard<std::mutex> lock(maskReloadMutex_);
 		if(pendingMaskReload_) {
@@ -240,6 +243,12 @@ void WebControlServer::update() {
 			maskPath = pendingMaskPath_;
 			snapshotMaskId = activeMaskId_;
 			pendingMaskReload_ = false;
+			// A real reload supersedes any pending confirm — clear it so we don't double-broadcast.
+			pendingMaskChangedConfirm_ = false;
+		} else if(pendingMaskChangedConfirm_) {
+			doMaskChangedConfirm = true;
+			maskChangedConfirmId = pendingMaskChangedConfirmId_;
+			pendingMaskChangedConfirm_ = false;
 		}
 	}
 	// Process pending spawn config activation (queued from HTTP worker thread)
@@ -274,9 +283,23 @@ void WebControlServer::update() {
 	}
 
 	if(doReload) {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		const uint64_t queueT0 = ofGetElapsedTimeMillis();
+		ofLogNotice("MaskActivation") << "id=" << snapshotMaskId << " phase=queueDrainStart";
+#endif
 		if(onMaskReload_) {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+			const uint64_t callbackT0 = ofGetElapsedTimeMillis();
+#endif
 			onMaskReload_(maskPath);  // empty path = revert to default
+#if OFXOF_DEBUG_MASK_ACTIVATION
+			const uint64_t callbackT1 = ofGetElapsedTimeMillis();
+			ofLogNotice("MaskActivation") << "id=" << snapshotMaskId << " phase=reloadAssetsCallback ms=" << (callbackT1 - callbackT0);
+#endif
 		}
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		const uint64_t broadcastT0 = ofGetElapsedTimeMillis();
+#endif
 		// maskChanged now includes natural mask dimensions (set by setActiveMaskInfo, called from ofApp after reload).
 		ofJson broadcastMsg;
 		broadcastMsg["type"]        = "maskChanged";
@@ -285,9 +308,46 @@ void WebControlServer::update() {
 		broadcastMsg["maskWidth"]   = activeMaskWidth_;
 		broadcastMsg["maskHeight"]  = activeMaskHeight_;
 		broadcastJson(broadcastMsg);
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		const uint64_t broadcastT1 = ofGetElapsedTimeMillis();
+		ofLogNotice("MaskActivation") << "id=" << snapshotMaskId << " phase=maskChangedBroadcast ms=" << (broadcastT1 - broadcastT0);
+		const uint64_t queueT1 = ofGetElapsedTimeMillis();
+		ofLogNotice("MaskActivation") << "id=" << snapshotMaskId << " phase=queueDrainTotal ms=" << (queueT1 - queueT0);
+#endif
 
 		// Also broadcast the updated projection object so clients see the new maskImage metadata.
 		broadcastProjectionChanged();
+	}
+
+	// Emit maskChanged for the alreadyActive case — no reload was needed but the frontend
+	// activating-spinner still needs a completion signal.
+	if(doMaskChangedConfirm) {
+		ofJson msg;
+		msg["type"]        = "maskChanged";
+		msg["maskVersion"] = maskVersion_.load();
+		msg["activeMaskId"] = maskChangedConfirmId;
+		msg["maskWidth"]   = activeMaskWidth_;
+		msg["maskHeight"]  = activeMaskHeight_;
+		broadcastJson(msg);
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		ofLogNotice("MaskActivation") << "id=" << maskChangedConfirmId << " phase=maskChangedConfirmBroadcast (alreadyActive)";
+#endif
+	}
+
+	// Auto-resume mask selection mode after 5 seconds of inactivity (timeout = 5000ms)
+	if(maskSelectionModeActive_) {
+		const uint64_t now = ofGetElapsedTimeMillis();
+		const uint64_t elapsed = now - maskSelectionModeChangedAtMs_;
+		if(elapsed > 5000) {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+			ofLogNotice("MaskSelectionMode") << "active=false source=timeout auto-resume after inactivity";
+#endif
+			maskSelectionModeActive_ = false;
+			if(onMaskSelectionModeChanged_) {
+				onMaskSelectionModeChanged_(false);
+			}
+			broadcastJson({{"type", "maskSelectionModeChanged"}, {"active", false}});
+		}
 	}
 }
 
@@ -424,6 +484,35 @@ void WebControlServer::broadcastProjectLoaded(const std::string & projectId, boo
 		broadcastJson(buildFullStateMessage());
 		broadcastProjectionChanged();
 	}
+}
+
+void WebControlServer::broadcastMaskDiagnostics(const std::string & maskId,
+	int sourceWidth, int sourceHeight,
+	int collisionWidth, int collisionHeight,
+	int collisionDilationPx,
+	int traversablePixels, int blockedPixels,
+	float minClearancePx, float p10ClearancePx, float p25ClearancePx,
+	float medianClearancePx, float p75ClearancePx, float maxClearancePx,
+	bool likelyTooNarrow,
+	const std::vector<std::string> & warnings) {
+	const ofJson msg = {
+	    {"type", "maskDiagnostics"},
+	    {"maskId", maskId},
+	    {"sourceWidth", sourceWidth},
+	    {"sourceHeight", sourceHeight},
+	    {"collisionWidth", collisionWidth},
+	    {"collisionHeight", collisionHeight},
+	    {"collisionDilationPx", collisionDilationPx},
+	    {"traversablePixels", traversablePixels},
+	    {"blockedPixels", blockedPixels},
+	    {"clearancePx", {
+	        {"min", minClearancePx}, {"p10", p10ClearancePx}, {"p25", p25ClearancePx},
+	        {"median", medianClearancePx}, {"p75", p75ClearancePx}, {"max", maxClearancePx}
+	    }},
+	    {"likelyTooNarrow", likelyTooNarrow},
+	    {"warnings", warnings}
+	};
+	broadcastJson(msg);
 }
 
 void WebControlServer::broadcastPresetLoaded(const std::string & presetId, const std::string & mode, bool switchedMode) {
@@ -627,6 +716,28 @@ void WebControlServer::handleClientMessage(struct mg_connection * conn, const of
 	}
 	if(t == "patchSettings") {
 		handlePatchSettings(conn, root, requestId);
+		return;
+	}
+
+	// Mask selection mode toggle
+	if(t == "setMaskSelectionMode") {
+		if(!root.contains("active") || !root["active"].is_boolean()) {
+			sendError(conn, "Missing or invalid 'active' field", {}, requestId);
+			sendAck(conn, requestId, false, "Missing or invalid 'active' field");
+			return;
+		}
+		const bool active = root["active"].get<bool>();
+		maskSelectionModeActive_ = active;
+		maskSelectionModeChangedAtMs_ = ofGetElapsedTimeMillis();
+		if(onMaskSelectionModeChanged_) {
+			onMaskSelectionModeChanged_(active);
+		}
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		ofLogNotice("MaskSelectionMode") << "active=" << active << " source=websocket requestId=" << requestId;
+#endif
+		sendAck(conn, requestId, true);
+		// Broadcast the mode change to all clients
+		broadcastJson({{"type", "maskSelectionModeChanged"}, {"active", active}});
 		return;
 	}
 
@@ -1468,20 +1579,55 @@ int WebControlServer::onMaskLibraryApi(struct mg_connection * conn) {
 
 	// POST /{id}/activate — set as active mask
 	if(method == "POST" && action == "activate") {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		const uint64_t httpT0 = ofGetElapsedTimeMillis();
+		ofLogNotice("MaskActivation") << "id=" << maskId << " phase=httpActivationHandler entry";
+#endif
 		const std::string path = resolveMaskPath(maskId);
 		if(path.empty()) {
 			sendJsonResponse(conn, 404, R"({"ok":false,"error":"Mask not found"})");
 			return 1;
 		}
+
+		// Check if this mask is already active and unchanged
+		struct stat st;
+		std::uint64_t fileMtime = 0, fileSize = 0;
+		if(stat(path.c_str(), &st) == 0) {
+			fileMtime = static_cast<std::uint64_t>(st.st_mtime) * 1000;  // Convert to ms
+			fileSize = static_cast<std::uint64_t>(st.st_size);
+		}
+
+		// Skip redundant activation if same mask, mtime, and size — but still queue a
+		// maskChanged broadcast so the frontend activating-spinner can resolve.
+		if(path == activeMaskAbsPath_ && fileMtime == activeMaskMtime_ && fileSize == activeMaskSize_) {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+			ofLogNotice("MaskActivation") << "id=" << maskId << " status=alreadyActive (no reload needed)";
+#endif
+			{
+				std::lock_guard<std::mutex> lock(maskReloadMutex_);
+				pendingMaskChangedConfirm_   = true;
+				pendingMaskChangedConfirmId_ = maskId;
+			}
+			sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"active", maskId}, {"status", "alreadyActive"}}.dump());
+			return 1;
+		}
+
 		++maskVersion_;
 		{
 			std::lock_guard<std::mutex> lock(maskReloadMutex_);
 			uploadedMaskPath_ = path;
 			activeMaskId_ = maskId;
+			activeMaskAbsPath_ = path;
+			activeMaskMtime_ = fileMtime;
+			activeMaskSize_ = fileSize;
 			pendingMaskReload_ = true;
 			pendingMaskPath_ = path;
 		}
-		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"active", maskId}}.dump());
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		const uint64_t httpT1 = ofGetElapsedTimeMillis();
+		ofLogNotice("MaskActivation") << "id=" << maskId << " phase=httpQueuedAndResponded ms=" << (httpT1 - httpT0) << " status=activationQueued";
+#endif
+		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"active", maskId}, {"status", "activationQueued"}}.dump());
 		return 1;
 	}
 

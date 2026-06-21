@@ -2,6 +2,13 @@
 
 #include <string>
 
+/// Debug flag for mask activation timing instrumentation.
+#ifndef NDEBUG
+#define OFXOF_DEBUG_MASK_ACTIVATION 1
+#else
+#define OFXOF_DEBUG_MASK_ACTIVATION 0
+#endif
+
 /// Paths and tunables that stay constant for a session (reload on demand).
 /// Simulation runs in a fixed-resolution grid; the window and the drawn mask rectangle can differ
 /// (see SimScreenCoords for mapping between sim pixels and screen pixels).
