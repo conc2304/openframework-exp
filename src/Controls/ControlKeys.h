@@ -20,6 +20,10 @@ inline constexpr char kLayersShowWaterField[] = "layers.showWaterField";
 inline constexpr char kLayersShowCalibration[] = "layers.showCalibration";
 inline constexpr char kLayersShowSpawnSources[] = "layers.showSpawnSources";
 
+// --- Mask processing (collision-map generation) ---
+inline constexpr char kMaskCollisionDilationPx[] = "mask.collisionDilationPx";
+inline constexpr char kMaskAutoReduceDilationForNarrowChannels[] = "mask.autoReduceDilationForNarrowChannels";
+
 // --- Water / particles ---
 inline constexpr char kWaterSpawnBandHeight[] = "water.spawnBandHeight";
 inline constexpr char kWaterMinSpawnChannelWidth[] = "water.minSpawnChannelWidth";
@@ -239,6 +243,6 @@ inline constexpr char kInkColorG[] = "ink.colorG";
 inline constexpr char kInkColorB[] = "ink.colorB";
 
 /// Number of distinct router keys (for diagnostics; keep in sync with setFloat/setInt/setBool branches).
-inline constexpr std::size_t kRoutedKeyCount = 191; // +1: gravityX/gravityY replaces gravity
+inline constexpr std::size_t kRoutedKeyCount = 193; // +2: mask.collisionDilationPx, mask.autoReduceDilationForNarrowChannels
 
 } // namespace ControlKeys

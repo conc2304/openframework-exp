@@ -48,6 +48,39 @@ public:
 		onSpawnConfigActivate_ = std::move(cb);
 	}
 
+	/// Callback receives projectId when a project load is requested via HTTP.
+	/// Called on the main thread from update(); handler should apply the project and broadcast result.
+	void setOnProjectLoad(std::function<void(const std::string &)> cb) {
+		onProjectLoad_ = std::move(cb);
+	}
+
+	/// Broadcast a project-loaded or project-load-failed event to all WebSocket clients.
+	void broadcastProjectLoaded(const std::string & projectId, bool ok, const std::string & error = {});
+
+	/// Broadcast mask clearance diagnostics (collision dilation, clearance percentiles, safety
+	/// warnings) to all WebSocket clients. Call from the main thread after mask reload/activation;
+	/// values must come from ImageMapProcessor::getLastClearanceDiagnostics() (already computed,
+	/// no work done here beyond JSON serialization).
+	void broadcastMaskDiagnostics(const std::string & maskId,
+		int sourceWidth, int sourceHeight,
+		int collisionWidth, int collisionHeight,
+		int collisionDilationPx,
+		int traversablePixels, int blockedPixels,
+		float minClearancePx, float p10ClearancePx, float p25ClearancePx,
+		float medianClearancePx, float p75ClearancePx, float maxClearancePx,
+		bool likelyTooNarrow,
+		const std::vector<std::string> & warnings);
+
+	/// Called on the main thread whenever projection state changes (corners or placement).
+	/// Use this to drive project auto-save dirty marking.
+	void setOnProjectionChanged(std::function<void()> cb) { onProjectionChanged_ = std::move(cb); }
+
+	/// Callback receives bool active when mask selection mode is toggled via WebSocket.
+	void setOnMaskSelectionModeChanged(std::function<void(bool)> cb) { onMaskSelectionModeChanged_ = std::move(cb); }
+
+	/// Get current mask selection mode state (read-safe from main thread).
+	bool getMaskSelectionModeActive() const { return maskSelectionModeActive_; }
+
 	/// Returns localhost WebSocket URL.
 	std::string getLocalhostWsUrl() const;
 
@@ -68,6 +101,7 @@ public:
 	int onMaskImage(struct mg_connection * conn);
 	int onMaskLibraryApi(struct mg_connection * conn);
 	int onSpawnConfigsApi(struct mg_connection * conn);
+	int onProjectsApi(struct mg_connection * conn);
 	int onOptionsRequest(struct mg_connection * conn);
 	int onNotFound(struct mg_connection * conn);
 
@@ -130,9 +164,20 @@ private:
 	std::function<void()> onSimulationReset_;
 	std::function<void(const std::string &)> onMaskReload_;
 	std::function<void(const std::string &, const std::string &)> onSpawnConfigActivate_;
+	std::function<void(const std::string &)> onProjectLoad_;
+	std::function<void()> onProjectionChanged_;
+	std::function<void(bool)> onMaskSelectionModeChanged_;
+
+	// Project load queued from HTTP worker thread to main thread
+	mutable std::mutex projectLoadMutex_;
+	bool pendingProjectLoad_ = false;
+	std::string pendingProjectLoadId_;
 
 	// Tracks which mask is currently active (ID: "default" or filename in user-masks/).
 	std::string activeMaskId_     = "default";
+	std::string activeMaskAbsPath_ = "";  // Absolute path of the currently active mask
+	std::uint64_t activeMaskMtime_ = 0;  // File modification time (ms since epoch) for cache validation
+	std::uint64_t activeMaskSize_ = 0;   // File size in bytes for cache validation
 	float       activeMaskWidth_  = 0.f;
 	float       activeMaskHeight_ = 0.f;
 
@@ -149,11 +194,19 @@ private:
 	std::mutex inboundMutex_;
 	std::deque<InboundFrame> pendingInbound_;
 
+	// Mask selection mode state
+	bool maskSelectionModeActive_ = false;
+	uint64_t maskSelectionModeChangedAtMs_ = 0;  // Track timestamp for auto-resume timeout
+	
 	// Mask reload queued from HTTP thread to main thread
 	mutable std::mutex maskReloadMutex_;
 	bool pendingMaskReload_ = false;
 	std::string pendingMaskPath_;
 	std::string uploadedMaskPath_;  // full path of last successful upload (any extension)
+	// Set by HTTP activate handler when mask is already active (no reload needed) so
+	// update() can still emit maskChanged to resolve the frontend activating spinner.
+	bool pendingMaskChangedConfirm_ = false;
+	std::string pendingMaskChangedConfirmId_;
 
 	// Spawn config activation queued from HTTP thread to main thread
 	mutable std::mutex spawnActivateMutex_;

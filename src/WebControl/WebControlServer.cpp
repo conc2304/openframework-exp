@@ -2,7 +2,9 @@
 #include "Controls/ControlPanel.h"
 #include "Controls/ControlRouter.h"
 #include "Controls/PresetManager.h"
+#include "Project/ProjectStore.h"
 #include "ProjectionMapper.h"
+#include "Core/AppConfig.h"
 #include "SpawnConfig/SpawnConfigManager.h"
 #include "glm/glm.hpp"
 
@@ -94,6 +96,10 @@ int httpSpawnConfigs(struct mg_connection * conn, void * cbdata) {
 	return static_cast<WebControlServer *>(cbdata)->onSpawnConfigsApi(conn);
 }
 
+int httpProjects(struct mg_connection * conn, void * cbdata) {
+	return static_cast<WebControlServer *>(cbdata)->onProjectsApi(conn);
+}
+
 int httpNotFound(struct mg_connection * conn, void * cbdata) {
 	return static_cast<WebControlServer *>(cbdata)->onNotFound(conn);
 }
@@ -177,6 +183,8 @@ void WebControlServer::setup(ControlRouter * router, ProjectionMapper * projecti
 	mg_set_request_handler(ctx_, "/api/masks", httpMaskLibrary, this);
 	mg_set_request_handler(ctx_, "/api/masks/**", httpMaskLibrary, this);
 	mg_set_request_handler(ctx_, "/api/spawn-configs/**", httpSpawnConfigs, this);
+	mg_set_request_handler(ctx_, "/api/projects", httpProjects, this);
+	mg_set_request_handler(ctx_, "/api/projects/**", httpProjects, this);
 	mg_set_request_handler(ctx_, "**", httpNotFound, this);
 
 	ofLogWarning("WebControlServer") << "HTTP + WS ready (this machine): http://127.0.0.1:" << port_
@@ -226,6 +234,8 @@ void WebControlServer::update() {
 	std::string maskPath;
 	std::string snapshotMaskId;
 	bool doReload = false;
+	bool doMaskChangedConfirm = false;
+	std::string maskChangedConfirmId;
 	{
 		std::lock_guard<std::mutex> lock(maskReloadMutex_);
 		if(pendingMaskReload_) {
@@ -233,6 +243,12 @@ void WebControlServer::update() {
 			maskPath = pendingMaskPath_;
 			snapshotMaskId = activeMaskId_;
 			pendingMaskReload_ = false;
+			// A real reload supersedes any pending confirm — clear it so we don't double-broadcast.
+			pendingMaskChangedConfirm_ = false;
+		} else if(pendingMaskChangedConfirm_) {
+			doMaskChangedConfirm = true;
+			maskChangedConfirmId = pendingMaskChangedConfirmId_;
+			pendingMaskChangedConfirm_ = false;
 		}
 	}
 	// Process pending spawn config activation (queued from HTTP worker thread)
@@ -251,10 +267,39 @@ void WebControlServer::update() {
 		onSpawnConfigActivate_(spawnMaskId, spawnConfigId);
 	}
 
-	if(doReload) {
-		if(onMaskReload_) {
-			onMaskReload_(maskPath);  // empty path = revert to default
+	// Process any project load queued from HTTP thread
+	std::string projectLoadId;
+	bool doProjectLoad = false;
+	{
+		std::lock_guard<std::mutex> lock(projectLoadMutex_);
+		if(pendingProjectLoad_) {
+			doProjectLoad = true;
+			projectLoadId = pendingProjectLoadId_;
+			pendingProjectLoad_ = false;
 		}
+	}
+	if(doProjectLoad && onProjectLoad_) {
+		onProjectLoad_(projectLoadId);
+	}
+
+	if(doReload) {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		const uint64_t queueT0 = ofGetElapsedTimeMillis();
+		ofLogNotice("MaskActivation") << "id=" << snapshotMaskId << " phase=queueDrainStart";
+#endif
+		if(onMaskReload_) {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+			const uint64_t callbackT0 = ofGetElapsedTimeMillis();
+#endif
+			onMaskReload_(maskPath);  // empty path = revert to default
+#if OFXOF_DEBUG_MASK_ACTIVATION
+			const uint64_t callbackT1 = ofGetElapsedTimeMillis();
+			ofLogNotice("MaskActivation") << "id=" << snapshotMaskId << " phase=reloadAssetsCallback ms=" << (callbackT1 - callbackT0);
+#endif
+		}
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		const uint64_t broadcastT0 = ofGetElapsedTimeMillis();
+#endif
 		// maskChanged now includes natural mask dimensions (set by setActiveMaskInfo, called from ofApp after reload).
 		ofJson broadcastMsg;
 		broadcastMsg["type"]        = "maskChanged";
@@ -263,9 +308,46 @@ void WebControlServer::update() {
 		broadcastMsg["maskWidth"]   = activeMaskWidth_;
 		broadcastMsg["maskHeight"]  = activeMaskHeight_;
 		broadcastJson(broadcastMsg);
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		const uint64_t broadcastT1 = ofGetElapsedTimeMillis();
+		ofLogNotice("MaskActivation") << "id=" << snapshotMaskId << " phase=maskChangedBroadcast ms=" << (broadcastT1 - broadcastT0);
+		const uint64_t queueT1 = ofGetElapsedTimeMillis();
+		ofLogNotice("MaskActivation") << "id=" << snapshotMaskId << " phase=queueDrainTotal ms=" << (queueT1 - queueT0);
+#endif
 
 		// Also broadcast the updated projection object so clients see the new maskImage metadata.
 		broadcastProjectionChanged();
+	}
+
+	// Emit maskChanged for the alreadyActive case — no reload was needed but the frontend
+	// activating-spinner still needs a completion signal.
+	if(doMaskChangedConfirm) {
+		ofJson msg;
+		msg["type"]        = "maskChanged";
+		msg["maskVersion"] = maskVersion_.load();
+		msg["activeMaskId"] = maskChangedConfirmId;
+		msg["maskWidth"]   = activeMaskWidth_;
+		msg["maskHeight"]  = activeMaskHeight_;
+		broadcastJson(msg);
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		ofLogNotice("MaskActivation") << "id=" << maskChangedConfirmId << " phase=maskChangedConfirmBroadcast (alreadyActive)";
+#endif
+	}
+
+	// Auto-resume mask selection mode after 5 seconds of inactivity (timeout = 5000ms)
+	if(maskSelectionModeActive_) {
+		const uint64_t now = ofGetElapsedTimeMillis();
+		const uint64_t elapsed = now - maskSelectionModeChangedAtMs_;
+		if(elapsed > 5000) {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+			ofLogNotice("MaskSelectionMode") << "active=false source=timeout auto-resume after inactivity";
+#endif
+			maskSelectionModeActive_ = false;
+			if(onMaskSelectionModeChanged_) {
+				onMaskSelectionModeChanged_(false);
+			}
+			broadcastJson({{"type", "maskSelectionModeChanged"}, {"active", false}});
+		}
 	}
 }
 
@@ -381,6 +463,56 @@ void WebControlServer::broadcastProjectionChanged() {
 		return;
 	}
 	broadcastJson({{"type", "projectionChanged"}, {"projection", buildProjectionJson()}});
+	if(onProjectionChanged_) {
+		onProjectionChanged_();
+	}
+}
+
+void WebControlServer::broadcastProjectLoaded(const std::string & projectId, bool ok, const std::string & error) {
+	ofJson msg;
+	if(ok) {
+		msg = {{"type", "projectLoaded"}, {"projectId", projectId}, {"ok", true}};
+	} else {
+		msg = {{"type", "projectLoadFailed"}, {"projectId", projectId}, {"ok", false}};
+		if(!error.empty()) {
+			msg["error"] = error;
+		}
+	}
+	broadcastJson(msg);
+	if(ok) {
+		// Also send a fullState so reconnected clients can resync.
+		broadcastJson(buildFullStateMessage());
+		broadcastProjectionChanged();
+	}
+}
+
+void WebControlServer::broadcastMaskDiagnostics(const std::string & maskId,
+	int sourceWidth, int sourceHeight,
+	int collisionWidth, int collisionHeight,
+	int collisionDilationPx,
+	int traversablePixels, int blockedPixels,
+	float minClearancePx, float p10ClearancePx, float p25ClearancePx,
+	float medianClearancePx, float p75ClearancePx, float maxClearancePx,
+	bool likelyTooNarrow,
+	const std::vector<std::string> & warnings) {
+	const ofJson msg = {
+	    {"type", "maskDiagnostics"},
+	    {"maskId", maskId},
+	    {"sourceWidth", sourceWidth},
+	    {"sourceHeight", sourceHeight},
+	    {"collisionWidth", collisionWidth},
+	    {"collisionHeight", collisionHeight},
+	    {"collisionDilationPx", collisionDilationPx},
+	    {"traversablePixels", traversablePixels},
+	    {"blockedPixels", blockedPixels},
+	    {"clearancePx", {
+	        {"min", minClearancePx}, {"p10", p10ClearancePx}, {"p25", p25ClearancePx},
+	        {"median", medianClearancePx}, {"p75", p75ClearancePx}, {"max", maxClearancePx}
+	    }},
+	    {"likelyTooNarrow", likelyTooNarrow},
+	    {"warnings", warnings}
+	};
+	broadcastJson(msg);
 }
 
 void WebControlServer::broadcastPresetLoaded(const std::string & presetId, const std::string & mode, bool switchedMode) {
@@ -584,6 +716,28 @@ void WebControlServer::handleClientMessage(struct mg_connection * conn, const of
 	}
 	if(t == "patchSettings") {
 		handlePatchSettings(conn, root, requestId);
+		return;
+	}
+
+	// Mask selection mode toggle
+	if(t == "setMaskSelectionMode") {
+		if(!root.contains("active") || !root["active"].is_boolean()) {
+			sendError(conn, "Missing or invalid 'active' field", {}, requestId);
+			sendAck(conn, requestId, false, "Missing or invalid 'active' field");
+			return;
+		}
+		const bool active = root["active"].get<bool>();
+		maskSelectionModeActive_ = active;
+		maskSelectionModeChangedAtMs_ = ofGetElapsedTimeMillis();
+		if(onMaskSelectionModeChanged_) {
+			onMaskSelectionModeChanged_(active);
+		}
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		ofLogNotice("MaskSelectionMode") << "active=" << active << " source=websocket requestId=" << requestId;
+#endif
+		sendAck(conn, requestId, true);
+		// Broadcast the mode change to all clients
+		broadcastJson({{"type", "maskSelectionModeChanged"}, {"active", active}});
 		return;
 	}
 
@@ -1425,20 +1579,55 @@ int WebControlServer::onMaskLibraryApi(struct mg_connection * conn) {
 
 	// POST /{id}/activate — set as active mask
 	if(method == "POST" && action == "activate") {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		const uint64_t httpT0 = ofGetElapsedTimeMillis();
+		ofLogNotice("MaskActivation") << "id=" << maskId << " phase=httpActivationHandler entry";
+#endif
 		const std::string path = resolveMaskPath(maskId);
 		if(path.empty()) {
 			sendJsonResponse(conn, 404, R"({"ok":false,"error":"Mask not found"})");
 			return 1;
 		}
+
+		// Check if this mask is already active and unchanged
+		struct stat st;
+		std::uint64_t fileMtime = 0, fileSize = 0;
+		if(stat(path.c_str(), &st) == 0) {
+			fileMtime = static_cast<std::uint64_t>(st.st_mtime) * 1000;  // Convert to ms
+			fileSize = static_cast<std::uint64_t>(st.st_size);
+		}
+
+		// Skip redundant activation if same mask, mtime, and size — but still queue a
+		// maskChanged broadcast so the frontend activating-spinner can resolve.
+		if(path == activeMaskAbsPath_ && fileMtime == activeMaskMtime_ && fileSize == activeMaskSize_) {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+			ofLogNotice("MaskActivation") << "id=" << maskId << " status=alreadyActive (no reload needed)";
+#endif
+			{
+				std::lock_guard<std::mutex> lock(maskReloadMutex_);
+				pendingMaskChangedConfirm_   = true;
+				pendingMaskChangedConfirmId_ = maskId;
+			}
+			sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"active", maskId}, {"status", "alreadyActive"}}.dump());
+			return 1;
+		}
+
 		++maskVersion_;
 		{
 			std::lock_guard<std::mutex> lock(maskReloadMutex_);
 			uploadedMaskPath_ = path;
 			activeMaskId_ = maskId;
+			activeMaskAbsPath_ = path;
+			activeMaskMtime_ = fileMtime;
+			activeMaskSize_ = fileSize;
 			pendingMaskReload_ = true;
 			pendingMaskPath_ = path;
 		}
-		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"active", maskId}}.dump());
+#if OFXOF_DEBUG_MASK_ACTIVATION
+		const uint64_t httpT1 = ofGetElapsedTimeMillis();
+		ofLogNotice("MaskActivation") << "id=" << maskId << " phase=httpQueuedAndResponded ms=" << (httpT1 - httpT0) << " status=activationQueued";
+#endif
+		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"active", maskId}, {"status", "activationQueued"}}.dump());
 		return 1;
 	}
 
@@ -1630,6 +1819,172 @@ int WebControlServer::onSpawnConfigsApi(struct mg_connection * conn) {
 		mg_response_header_start(conn, 204);
 		addCorsHeaders(conn);
 		mg_response_header_send(conn);
+		return 1;
+	}
+
+	mg_send_http_error(conn, 405, "Method Not Allowed");
+	return 1;
+}
+
+// ---------------------------------------------------------------------------
+// Projects API
+// Routes:
+//   GET    /api/projects                        — list all projects
+//   POST   /api/projects                        — create named project
+//   GET    /api/projects/{id}                   — get project
+//   PUT    /api/projects/{id}                   — update/replace project
+//   DELETE /api/projects/{id}                   — delete project
+//   POST   /api/projects/{id}/load              — queue project load on main thread
+// ---------------------------------------------------------------------------
+
+static std::string readBodyString(struct mg_connection * conn, std::size_t maxBytes = 256 * 1024) {
+	std::string body;
+	char chunk[4096];
+	int n;
+	while((n = mg_read(conn, chunk, sizeof(chunk))) > 0) {
+		if(body.size() + static_cast<std::size_t>(n) > maxBytes) return {};
+		body.append(chunk, static_cast<std::size_t>(n));
+	}
+	return body;
+}
+
+static ofJson buildProjectListEntry(const ProjectSummary & s) {
+	ofJson e;
+	e["id"]          = s.id;
+	e["name"]        = s.name;
+	e["maskId"]      = s.maskId;
+	e["maskImageUrl"] = "/api/masks/" + s.maskId + "/image";
+	e["updatedAt"]   = s.updatedAt;
+	return e;
+}
+
+int WebControlServer::onProjectsApi(struct mg_connection * conn) {
+	const auto * ri = mg_get_request_info(conn);
+	if(!ri || !ri->local_uri) return 0;
+
+	const std::string method = ri->request_method;
+	if(method == "OPTIONS") return onOptionsRequest(conn);
+
+	// Strip "/api/projects" prefix (len 13)
+	const std::string uri = ri->local_uri;
+	std::string rest = uri.size() > 13 ? uri.substr(13) : "";
+	if(!rest.empty() && rest.front() == '/') rest.erase(rest.begin());
+
+	// ── GET /api/projects — list ──────────────────────────────────────────────
+	if(rest.empty() && method == "GET") {
+		const auto projects = ProjectStore::listProjects();
+		ofJson arr = ofJson::array();
+		for(const auto & s : projects) {
+			arr.push_back(buildProjectListEntry(s));
+		}
+		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"projects", arr}}.dump());
+		return 1;
+	}
+
+	// ── POST /api/projects — create named project ─────────────────────────────
+	if(rest.empty() && method == "POST") {
+		const std::string body = readBodyString(conn);
+		if(body.empty()) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Empty body"})");
+			return 1;
+		}
+		ofJson incoming;
+		try { incoming = ofJson::parse(body); } catch(...) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid JSON"})");
+			return 1;
+		}
+		const std::string projectId = incoming.value("id", "");
+		if(!ProjectStore::isValidProjectId(projectId)) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid or reserved project ID"})");
+			return 1;
+		}
+		auto state = ProjectStore::fromJson(incoming);
+		if(!state.has_value()) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid project schema"})");
+			return 1;
+		}
+		if(!ProjectStore::writeProject(projectId, *state)) {
+			sendJsonResponse(conn, 500, R"({"ok":false,"error":"Failed to write project file"})");
+			return 1;
+		}
+		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"project", ProjectStore::toJson(*state)}}.dump());
+		return 1;
+	}
+
+	// Parse /{id} or /{id}/{action}
+	const auto slash = rest.find('/');
+	const std::string projectId = slash == std::string::npos ? rest : rest.substr(0, slash);
+	const std::string action    = slash == std::string::npos ? "" : rest.substr(slash + 1);
+
+	if(!ProjectStore::isValidOrLastProjectId(projectId)) {
+		sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid project ID"})");
+		return 1;
+	}
+
+	// ── GET /api/projects/{id} ────────────────────────────────────────────────
+	if(action.empty() && method == "GET") {
+		auto state = ProjectStore::readProject(projectId, false);
+		if(!state.has_value()) {
+			sendJsonResponse(conn, 200, R"({"ok":true,"project":null})");
+			return 1;
+		}
+		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"project", ProjectStore::toJson(*state)}}.dump());
+		return 1;
+	}
+
+	// ── PUT /api/projects/{id} — replace ─────────────────────────────────────
+	if(action.empty() && method == "PUT") {
+		if(projectId == "last") {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Use auto-save for the last project; PUT /api/projects/last is not supported"})");
+			return 1;
+		}
+		const std::string body = readBodyString(conn);
+		if(body.empty()) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Empty body"})");
+			return 1;
+		}
+		ofJson incoming;
+		try { incoming = ofJson::parse(body); } catch(...) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid JSON"})");
+			return 1;
+		}
+		auto state = ProjectStore::fromJson(incoming);
+		if(!state.has_value()) {
+			sendJsonResponse(conn, 400, R"({"ok":false,"error":"Invalid project schema"})");
+			return 1;
+		}
+		if(!ProjectStore::writeProject(projectId, *state)) {
+			sendJsonResponse(conn, 500, R"({"ok":false,"error":"Failed to write project file"})");
+			return 1;
+		}
+		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"project", ProjectStore::toJson(*state)}}.dump());
+		return 1;
+	}
+
+	// ── DELETE /api/projects/{id} ─────────────────────────────────────────────
+	if(action.empty() && method == "DELETE") {
+		if(!ProjectStore::deleteProject(projectId)) {
+			sendJsonResponse(conn, 404, R"({"ok":false,"error":"Project not found"})");
+			return 1;
+		}
+		mg_response_header_start(conn, 204);
+		addCorsHeaders(conn);
+		mg_response_header_send(conn);
+		return 1;
+	}
+
+	// ── POST /api/projects/{id}/load — queue load ─────────────────────────────
+	if(action == "load" && method == "POST") {
+		if(!ProjectStore::readProject(projectId, false).has_value()) {
+			sendJsonResponse(conn, 404, R"({"ok":false,"error":"Project not found"})");
+			return 1;
+		}
+		{
+			std::lock_guard<std::mutex> lock(projectLoadMutex_);
+			pendingProjectLoad_ = true;
+			pendingProjectLoadId_ = projectId;
+		}
+		sendJsonResponse(conn, 200, ofJson{{"ok", true}, {"queued", true}, {"projectId", projectId}}.dump());
 		return 1;
 	}
 

@@ -10,6 +10,8 @@ struct ControlState {
 	bool layersShowMask = true;
 	float layersMaskOpacity = 1.f;
 	bool layersMaskInvert = false;
+	int maskCollisionDilationPx = 2;
+	bool maskAutoReduceDilation = false;
 	bool layersShowParticles = true;
 	bool layersShowWetness = true;
 	bool layersShowWaterField = true;

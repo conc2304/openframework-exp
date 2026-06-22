@@ -42,11 +42,37 @@ void ofApp::setup() {
   webControl_.setOnMaskReload([this](const std::string& absPath) {
     imageMaps.setActiveMask(absPath);
     reloadAssets();
+    markProjectDirty();
   });
   webControl_.setOnSpawnConfigActivate(
       [this](const std::string& maskId, const std::string& configId) {
         onSpawnConfigActivate(maskId, configId);
+        activeSpawnConfigId_ = configId;
+        markProjectDirty();
       });
+  webControl_.setOnProjectLoad([this](const std::string& projectId) {
+    // This callback runs on the main thread (called from webControl_.update()).
+    auto state = ProjectStore::readProject(projectId, false);
+    if(!state.has_value()) {
+      ofLogWarning("ofApp") << "Runtime project load failed: could not read '" << projectId << "'";
+      webControl_.broadcastProjectLoaded(projectId, false, "Project file could not be read or parsed");
+      return;
+    }
+    applyProjectState(*state);
+    // Mark dirty so last_project.json is written with the newly loaded state.
+    markProjectDirty();
+    webControl_.broadcastProjectLoaded(projectId, true);
+  });
+  webControl_.setOnProjectionChanged([this]() {
+    markProjectDirty();
+  });
+  webControl_.setOnMaskSelectionModeChanged([this](bool active) {
+    // Mask selection mode toggled via WebSocket
+    // The pause/resume logic happens in the update() loop
+#if OFXOF_DEBUG_MASK_ACTIVATION
+    ofLogNotice("ofApp") << "Mask selection mode callback: active=" << active;
+#endif
+  });
   presets.setControlRouter(&controlRouter);
   presets.setOnPresetSelected([this]() { restartSimulation(); });
 
@@ -57,14 +83,22 @@ void ofApp::setup() {
   antMode.setup();
   inkMode.setup();
 
-  reloadAssets();
-
+  // Set up projectionMapper output size from the current window.
   projectionMapper.setup(static_cast<float>(ofGetWidth()),
                          static_cast<float>(ofGetHeight()));
-  resizeFinalSceneFbo(ofGetWidth(), ofGetHeight());
-  // Mask metadata was already pushed into ProjectionMapper by reloadAssets() above.
+
+  // reloadAssets() will set mask info on projectionMapper AND resize the source
+  // FBO to mask dimensions.  It must run after projectionMapper.setup() so that
+  // resetToMaskDefaults() (called from load()) can reference the correct mask size.
+  reloadAssets();
+
   // Load saved calibration last so it can read the correct mask dimensions for defaults.
   projectionMapper.load("projection_calibration.json");
+
+  // Attempt to restore last session. This may override the projection calibration
+  // just loaded above if a project file with matching mask is found.
+  ProjectStore::ensureProjectsDir();
+  restoreLastProject();
 }
 
 void ofApp::restartSimulation() {
@@ -124,14 +158,51 @@ void ofApp::setExperienceMode(ExperienceMode m) {
 }
 
 void ofApp::reloadAssets() {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t reloadT0 = ofGetElapsedTimeMillis();
+  const std::string activeMaskId = webControl_.activeMaskIdSnapshot();
+  ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=reloadAssetsStart";
+#endif
   ofLogNotice("ofApp")
       << "Reload from disk (shift+r): mask, presets, calibration, sim buffers…";
 
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t loadT0 = ofGetElapsedTimeMillis();
+#endif
   imageMaps.reload();
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t loadT1 = ofGetElapsedTimeMillis();
+  ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=imageMapsReload ms=" << (loadT1 - loadT0);
+#endif
   imageMaps.clearActiveSpawnConfig();
+  // Sync dilation/auto-reduce from ControlState before processing — update()'s hasChanged()
+  // watchers only fire on subsequent edits, not on this explicit reload path. These setters
+  // internally call processDerivedMaps() only when the stored value actually changes, so we
+  // still need one unconditional processDerivedMaps() call afterward to cover the case where
+  // both values already matched (no setter fired) for the newly reloaded mask.
+  const ControlState& cs = controlRouter.state();
+  imageMaps.setAutoReduceDilationForNarrowChannels(cs.maskAutoReduceDilation);
+  imageMaps.setCollisionDilationPx(cs.maskCollisionDilationPx);
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t derivedT0 = ofGetElapsedTimeMillis();
+#endif
   imageMaps.processDerivedMaps();
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t derivedT1 = ofGetElapsedTimeMillis();
+  ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=processDerivedMaps ms=" << (derivedT1 - derivedT0);
+#endif
   if (imageMaps.isLoaded()) {
     ofLogNotice("ofApp") << "Mask image: loaded.";
+    const MaskClearanceDiagnostics& diag = imageMaps.getLastClearanceDiagnostics();
+    webControl_.broadcastMaskDiagnostics(
+        webControl_.activeMaskIdSnapshot(),
+        diag.sourceWidth, diag.sourceHeight,
+        diag.collisionWidth, diag.collisionHeight,
+        diag.collisionDilationPx,
+        diag.traversablePixels, diag.blockedPixels,
+        diag.minClearancePx, diag.p10ClearancePx, diag.p25ClearancePx,
+        diag.medianClearancePx, diag.p75ClearancePx, diag.maxClearancePx,
+        diag.likelyTooNarrow, diag.warnings);
   } else {
     mapDebugView = AppTypes::MapDebugView::None;
   }
@@ -144,14 +215,28 @@ void ofApp::reloadAssets() {
 
   const int sw = AppConfig::SIM_WIDTH;
   const int sh = AppConfig::SIM_HEIGHT;
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t setupT0 = ofGetElapsedTimeMillis();
+#endif
   collisionField.setup(sw, sh);
   groutField.setup(sw, sh);
   particles.setup();
   particles.clearSpawnRegions();
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t setupT1 = ofGetElapsedTimeMillis();
+  ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=collisionAndParticleSetup ms=" << (setupT1 - setupT0);
+#endif
   if (imageMaps.hasDerivedMaps()) {
     const ControlState& rs = controlRouter.state();
+#if OFXOF_DEBUG_MASK_ACTIVATION
+    const uint64_t spawnT0 = ofGetElapsedTimeMillis();
+#endif
     imageMaps.rebuildSpawnChannels(rs.waterSpawnBandHeight,
                                    rs.waterMinSpawnChannelWidth);
+#if OFXOF_DEBUG_MASK_ACTIVATION
+    const uint64_t spawnT1 = ofGetElapsedTimeMillis();
+    ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=rebuildSpawnChannels ms=" << (spawnT1 - spawnT0);
+#endif
     cachedSpawnBandHeight_ = rs.waterSpawnBandHeight;
     cachedMinSpawnChannelWidth_ = rs.waterMinSpawnChannelWidth;
     if (!imageMaps.getSpawnChannels().empty()) {
@@ -164,8 +249,15 @@ void ofApp::reloadAssets() {
     cachedMinSpawnChannelWidth_ = -1;
     particles.setSpawnChannels(nullptr);
   }
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t wetT0 = ofGetElapsedTimeMillis();
+#endif
   wetness.setup(sw, sh, AppConfig::wetnessDownsample());
   water.setup(sw, sh, AppConfig::waterFieldDownsample());
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t wetT1 = ofGetElapsedTimeMillis();
+  ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=wetnessAndWaterSetup ms=" << (wetT1 - wetT0);
+#endif
 
   ofLogNotice("ofApp") << "Wetness buffer (sim/downsample): " << sw << "x" << sh
                        << " / " << AppConfig::wetnessDownsample() << " -> "
@@ -173,9 +265,16 @@ void ofApp::reloadAssets() {
                        << " | particle pool: " << particles.poolSize();
   ofLogNotice("ofApp") << "Water field grid: " << water.bufferWidth() << "x"
                        << water.bufferHeight();
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t endT0 = ofGetElapsedTimeMillis();
+#endif
   ofLogNotice("ofApp") << "Reload finished.";
 
   tronMode.setMaps(&imageMaps);
+#if OFXOF_DEBUG_MASK_ACTIVATION
+  const uint64_t endT1 = ofGetElapsedTimeMillis();
+  ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=modeUpdates ms=" << (endT1 - endT0);
+#endif
   pacmanAutoMode.setMaps(&imageMaps);
   pacmanPlayerMode.setMaps(&imageMaps);
   fireMode.setMaps(&imageMaps);
@@ -192,6 +291,27 @@ void ofApp::reloadAssets() {
     const float mh = static_cast<float>(sz.y);
     projectionMapper.setMaskInfo(maskId, mw, mh);
     webControl_.setActiveMaskInfo(maskId, mw, mh);
+    activeMaskId_ = maskId;
+
+    // Resize the source FBO to mask image dimensions so that the projection
+    // warp texture space exactly matches natural mask-image pixel coordinates.
+    // This eliminates the letterbox gutter that existed when the FBO was
+    // window-sized and the mask was drawn centered inside it.
+    const int fboW = (sz.x > 0) ? sz.x : ofGetWidth();
+    const int fboH = (sz.y > 0) ? sz.y : ofGetHeight();
+    resizeFinalSceneFbo(fboW, fboH);
+
+    // Also resize the glow compositor capture buffers to the new source size.
+    glowCompositor.onWindowResize(fboW, fboH);
+
+    ofLogNotice("ofApp") << "Mask loaded — id='" << maskId
+                         << "'  maskPx=" << sz.x << "x" << sz.y
+                         << "  sourceFbo=" << fboW << "x" << fboH
+                         << "  outputWindow=" << ofGetWidth() << "x" << ofGetHeight();
+#if OFXOF_DEBUG_MASK_ACTIVATION
+    const uint64_t reloadT1 = ofGetElapsedTimeMillis();
+    ofLogNotice("MaskActivation") << "id=" << activeMaskId << " phase=reloadAssetsTotal ms=" << (reloadT1 - reloadT0) << " size=" << sz.x << "x" << sz.y;
+#endif
   }
 }
 
@@ -227,6 +347,143 @@ void ofApp::onSpawnConfigActivate(const std::string& maskId,
   }
 }
 
+// ── Project persistence ────────────────────────────────────────────────────────
+
+ProjectState ofApp::snapshotProjectState() const {
+  ProjectState s;
+  s.id     = "last";
+  s.name   = "Last Project";
+  s.maskId = activeMaskId_;
+  s.activeSpawnConfigId = activeSpawnConfigId_;
+
+  const ProjectionPlacement & pl = projectionMapper.getPlacement();
+  s.projection.placement.x        = pl.x;
+  s.projection.placement.y        = pl.y;
+  s.projection.placement.scaleX   = pl.scaleX;
+  s.projection.placement.scaleY   = pl.scaleY;
+  s.projection.placement.rotation = pl.rotation;
+
+  const ProjectionCorners & co = projectionMapper.getCorners();
+  s.projection.corners.topLeft.x     = co.topLeft.x;
+  s.projection.corners.topLeft.y     = co.topLeft.y;
+  s.projection.corners.topRight.x    = co.topRight.x;
+  s.projection.corners.topRight.y    = co.topRight.y;
+  s.projection.corners.bottomRight.x = co.bottomRight.x;
+  s.projection.corners.bottomRight.y = co.bottomRight.y;
+  s.projection.corners.bottomLeft.x  = co.bottomLeft.x;
+  s.projection.corners.bottomLeft.y  = co.bottomLeft.y;
+
+  return s;
+}
+
+void ofApp::applyProjectState(const ProjectState & state) {
+  ofLogNotice("ofApp") << "Applying project state: mask='" << state.maskId
+                       << "' spawnConfig="
+                       << (state.activeSpawnConfigId.has_value() ? "'" + state.activeSpawnConfigId.value() + "'" : "null");
+
+  // 1. Apply mask (if different from current or on startup)
+  const bool maskChanged = (state.maskId != activeMaskId_);
+  if(maskChanged || state.maskId == "default") {
+    std::string maskAbsPath;
+    if(state.maskId == "default") {
+      maskAbsPath = "";  // empty = revert to default
+    } else {
+      maskAbsPath = ofToDataPath("images/user-masks/" + state.maskId, true);
+      if(!ofFile::doesFileExist(maskAbsPath)) {
+        ofLogWarning("ofApp") << "Project restore: mask file missing: " << maskAbsPath
+                              << " — falling back to default.";
+        maskAbsPath = "";
+        // Update state maskId to default so snapshot reflects reality
+        activeMaskId_ = "default";
+      }
+    }
+
+    imageMaps.setActiveMask(maskAbsPath);
+    // Pre-update the WebControlServer mask ID so reloadAssets() reads the correct value.
+    // setActiveMaskInfo with zero dimensions is safe here; reloadAssets will set final dims.
+    const std::string resolvedMaskId = maskAbsPath.empty() ? "default" : state.maskId;
+    webControl_.setActiveMaskInfo(resolvedMaskId, 0.f, 0.f);
+    activeMaskId_ = resolvedMaskId;
+  }
+
+  // 2. Reload assets (builds collision/grout/spawn channels from new mask).
+  reloadAssets();
+
+  // 3. Apply projection state after mask dimensions are known.
+  {
+    ProjectionPlacement pl;
+    pl.x        = state.projection.placement.x;
+    pl.y        = state.projection.placement.y;
+    pl.scaleX   = state.projection.placement.scaleX;
+    pl.scaleY   = state.projection.placement.scaleY;
+    pl.rotation = state.projection.placement.rotation;
+    projectionMapper.setPlacement(pl);
+
+    ProjectionCorners co;
+    co.topLeft.x     = state.projection.corners.topLeft.x;
+    co.topLeft.y     = state.projection.corners.topLeft.y;
+    co.topRight.x    = state.projection.corners.topRight.x;
+    co.topRight.y    = state.projection.corners.topRight.y;
+    co.bottomRight.x = state.projection.corners.bottomRight.x;
+    co.bottomRight.y = state.projection.corners.bottomRight.y;
+    co.bottomLeft.x  = state.projection.corners.bottomLeft.x;
+    co.bottomLeft.y  = state.projection.corners.bottomLeft.y;
+    projectionMapper.setAllCorners(co);
+
+    // Persist projection calibration so existing workflows stay consistent.
+    projectionMapper.save("projection_calibration.json");
+  }
+
+  // 4. Apply active spawn config.
+  activeSpawnConfigId_ = std::nullopt;
+  if(state.activeSpawnConfigId.has_value()) {
+    const std::string & configId = state.activeSpawnConfigId.value();
+    onSpawnConfigActivate(activeMaskId_, configId);
+    if(spawnConfigManager_.getConfig(activeMaskId_, configId).has_value()) {
+      activeSpawnConfigId_ = configId;
+      ofLogNotice("ofApp") << "Project restore: spawn config restored: " << configId;
+    } else {
+      ofLogWarning("ofApp") << "Project restore: spawn config '" << configId
+                            << "' not found for mask '" << activeMaskId_ << "' — using default spawn channels.";
+    }
+  }
+
+  // 5. Restart simulation with restored state.
+  restartSimulation();
+
+  ofLogNotice("ofApp") << "Project state applied. mask='" << activeMaskId_ << "'";
+}
+
+void ofApp::restoreLastProject() {
+  ofLogNotice("ofApp") << "Attempting to restore last project from last_project.json…";
+  auto state = ProjectStore::readProject("last", /*renameOnFailure=*/true);
+  if(!state.has_value()) {
+    ofLogNotice("ofApp") << "No valid last_project.json — starting with defaults.";
+    return;
+  }
+  ofLogNotice("ofApp") << "Restoring last project: mask='" << state->maskId << "'";
+  applyProjectState(*state);
+  // After restore, clear dirty flag so we don't immediately overwrite the restored file.
+  projectDirty_ = false;
+}
+
+void ofApp::markProjectDirty() {
+  projectDirty_     = true;
+  projectDirtyAtMs_ = ofGetElapsedTimeMillis();
+}
+
+void ofApp::tickProjectAutosave() {
+  if(!projectDirty_) return;
+  const uint64_t now = ofGetElapsedTimeMillis();
+  if(now - projectDirtyAtMs_ < kProjectSaveDebounceMs) return;
+
+  projectDirty_ = false;
+  const ProjectState state = snapshotProjectState();
+  if(!ProjectStore::writeProject("last", state)) {
+    ofLogError("ofApp") << "Auto-save of last_project.json failed.";
+  }
+}
+
 void ofApp::update() {
   const uint64_t perfT0 = ofGetElapsedTimeMicros();
   const float dt = ofGetLastFrameTime();
@@ -236,6 +493,9 @@ void ofApp::update() {
   controlRouter.beginFrame();
   controlRouter.syncStateFromPanelTrackingChanges();
   webControl_.update();
+
+  // Auto-save last_project.json after debounce.
+  tickProjectAutosave();
   const ControlState& cs = controlRouter.state();
 
   // Pause simulation while projection calibration is active.
@@ -250,6 +510,19 @@ void ofApp::update() {
 
   if (controlRouter.hasChanged(ControlKeys::kLayersMaskInvert)) {
     imageMaps.setInvertMask(cs.layersMaskInvert);
+    cachedSpawnBandHeight_ = -1;
+    cachedMinSpawnChannelWidth_ = -1;
+  }
+
+  if (controlRouter.hasChanged(ControlKeys::kMaskAutoReduceDilationForNarrowChannels)) {
+    // Apply the auto-reduce flag before the dilation radius so a simultaneous change to both
+    // (e.g. preset load) only triggers one reprocess with the final combination.
+    imageMaps.setAutoReduceDilationForNarrowChannels(cs.maskAutoReduceDilation);
+    cachedSpawnBandHeight_ = -1;
+    cachedMinSpawnChannelWidth_ = -1;
+  }
+  if (controlRouter.hasChanged(ControlKeys::kMaskCollisionDilationPx)) {
+    imageMaps.setCollisionDilationPx(cs.maskCollisionDilationPx);
     cachedSpawnBandHeight_ = -1;
     cachedMinSpawnChannelWidth_ = -1;
   }
@@ -415,10 +688,12 @@ void ofApp::update() {
   colorTunables_.collisionGradient =
       ColorGradient::fromJson(gui.pColorCollisionGradient);
 
-  if (experienceMode == ExperienceMode::Water) {
-    colorSystem_.update(dt);
-    wetness.applyDecayAndDiffuse(dt, wetParams);
-    particles.update(dt, tunables, simRunning, collMaps, groutMaps, &wetness,
+  // Skip expensive simulation updates while browsing masks in selection mode
+  if (!webControl_.getMaskSelectionModeActive()) {
+    if (experienceMode == ExperienceMode::Water) {
+      colorSystem_.update(dt);
+      wetness.applyDecayAndDiffuse(dt, wetParams);
+      particles.update(dt, tunables, simRunning, collMaps, groutMaps, &wetness,
                      &wetParams, &water, &waterParams, &colorTunables_, &colorSystem_);
     if (water.isAllocated()) {
       water.advance(dt, waterParams, wetParams);
@@ -538,6 +813,7 @@ void ofApp::update() {
     inkMode.update(dt);
   }
 
+  }  // End of mask selection mode pause
   const float rawUpdateMs = (ofGetElapsedTimeMicros() - perfT0) / 1000.f;
   perf_.updateMs += (rawUpdateMs - perf_.updateMs) * 0.1f;
 }
@@ -556,8 +832,13 @@ const char* ofApp::modeLabel(AppTypes::AppMode m) {
 }
 
 void ofApp::resizeFinalSceneFbo(int w, int h) {
+  // Source FBO is sized to the active mask image, not the output window.
+  // ProjectionMapper output size is tracked separately via onWindowResized().
   if (w <= 0 || h <= 0) {
     return;
+  }
+  if (w == sourceFboW_ && h == sourceFboH_ && finalSceneFbo.isAllocated()) {
+    return;  // already the right size — avoid redundant reallocations
   }
   ofFboSettings fs;
   fs.width = w;
@@ -566,7 +847,20 @@ void ofApp::resizeFinalSceneFbo(int w, int h) {
   fs.useDepth = false;
   fs.useStencil = false;
   finalSceneFbo.allocate(fs);
+  sourceFboW_ = w;
+  sourceFboH_ = h;
+  ofLogNotice("ofApp") << "Source FBO allocated: " << w << "x" << h
+                       << "  (outputWindow: " << ofGetWidth() << "x" << ofGetHeight() << ")";
+}
+
+void ofApp::onWindowResized(int w, int h) {
+  // Updates output-space state: projectionMapper output size only.
+  // The source FBO is mask-image sized, not window-sized, so it is not
+  // resized here. GlowCompositor runs inside the source FBO context (mask
+  // dimensions) and is resized by reloadAssets() when the mask changes.
   projectionMapper.onWindowResize(static_cast<float>(w), static_cast<float>(h));
+  ofLogNotice("ofApp") << "Output window resized: " << w << "x" << h
+                       << "  (sourceFbo remains: " << sourceFboW_ << "x" << sourceFboH_ << ")";
 }
 
 void ofApp::draw() {
@@ -610,10 +904,18 @@ void ofApp::draw() {
 
 void ofApp::drawScene() {
   const ControlState& rc = controlRouter.state();
-  const ofRectangle viewport{0, 0, static_cast<float>(ofGetWidth()),
-                             static_cast<float>(ofGetHeight())};
-  const auto fit = rc.appImageFit ? AppTypes::ImageFitMode::FullScreen
-                                  : AppTypes::ImageFitMode::Centered;
+  // drawScene() is called while rendering into finalSceneFbo. ofGetWidth()/ofGetHeight()
+  // still report the window size even inside fbo.begin()…fbo.end(), so use the
+  // tracked source FBO dimensions for scene-space layout.
+  const ofRectangle viewport{
+      0, 0,
+      static_cast<float>(sourceFboW_ > 0 ? sourceFboW_ : ofGetWidth()),
+      static_cast<float>(sourceFboH_ > 0 ? sourceFboH_ : ofGetHeight())};
+  // Always use FullScreen fit inside the source FBO so the mask fills it
+  // without gutters.  The appImageFit toggle previously controlled centered vs
+  // full-screen letterboxing, but that distinction is now meaningless at the
+  // source-FBO level — projection placement handles output positioning.
+  const auto fit = AppTypes::ImageFitMode::FullScreen;
   const ofRectangle imgRect = imageMaps.fittedImageRect(viewport, fit);
 
   // Non-water experiences render their own scene; water uses the existing
@@ -791,10 +1093,10 @@ void ofApp::drawScene() {
 
 void ofApp::drawDebugOverlay() {
   const ControlState& rc = controlRouter.state();
+  // Source FBO is mask-sized; FullScreen fit fills the whole viewport.
   const ofRectangle viewport{0, 0, static_cast<float>(ofGetWidth()),
                              static_cast<float>(ofGetHeight())};
-  const auto fit = rc.appImageFit ? AppTypes::ImageFitMode::FullScreen
-                                  : AppTypes::ImageFitMode::Centered;
+  const auto fit = AppTypes::ImageFitMode::FullScreen;
   const ofRectangle imgRect = imageMaps.fittedImageRect(viewport, fit);
   const glm::vec2 simCenter{AppConfig::SIM_WIDTH * 0.5f,
                             AppConfig::SIM_HEIGHT * 0.5f};
@@ -932,9 +1234,9 @@ void ofApp::keyPressed(int key) {
     appMode = AppTypes::AppMode::Calibration;
   } else if (k == 'f') {
     ofToggleFullscreen();
+    // Output window size changes; source FBO (mask-sized) does not.
     projectionMapper.onWindowResize(static_cast<float>(ofGetWidth()),
                                     static_cast<float>(ofGetHeight()));
-    resizeFinalSceneFbo(ofGetWidth(), ofGetHeight());
   } else if (k == 'm') {
     mapDebugView = AppTypes::cycleMapDebugView(mapDebugView);
   } else if (k == 'r') {
@@ -943,8 +1245,11 @@ void ofApp::keyPressed(int key) {
 }
 
 void ofApp::windowResized(int w, int h) {
-  glowCompositor.onWindowResize(w, h);
-  resizeFinalSceneFbo(w, h);
+  // Only the projection output size changes when the window is resized.
+  // The source FBO is mask-image sized and does not change on window resize.
+  // GlowCompositor runs inside the source FBO context (mask dimensions), so
+  // it is also not resized here.
+  onWindowResized(w, h);
 }
 
 void ofApp::mousePressed(int x, int y, int button) {

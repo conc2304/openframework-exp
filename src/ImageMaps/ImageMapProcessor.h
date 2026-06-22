@@ -4,6 +4,70 @@
 #include "ofMain.h"
 #include <vector>
 
+/// Cache key for processed mask data (deterministic from mask + inversion flag + dilation radius).
+struct ProcessedMaskCacheKey {
+	std::string absPath;
+	std::uint64_t fileModTimeMs;  // File modification time in milliseconds
+	std::uint64_t fileSizeBytes;
+	bool invertMask;
+	int collisionDilationPx;
+
+	bool operator==(const ProcessedMaskCacheKey& other) const {
+		return absPath == other.absPath
+			&& fileModTimeMs == other.fileModTimeMs
+			&& fileSizeBytes == other.fileSizeBytes
+			&& invertMask == other.invertMask
+			&& collisionDilationPx == other.collisionDilationPx;
+	}
+};
+
+/// Backend-owned diagnostics measuring traversable clearance in the final collision map
+/// (the same map ParticleSystem::solidAt() samples). Computed once per mask reload, not per frame.
+struct MaskClearanceDiagnostics {
+	std::string maskId;
+	int sourceWidth = 0;
+	int sourceHeight = 0;
+	int collisionWidth = 0;
+	int collisionHeight = 0;
+
+	int collisionDilationPx = 0;
+
+	int traversablePixels = 0;
+	int blockedPixels = 0;
+
+	float minClearancePx = 0.0f;
+	float p10ClearancePx = 0.0f;
+	float p25ClearancePx = 0.0f;
+	float medianClearancePx = 0.0f;
+	float p75ClearancePx = 0.0f;
+	float maxClearancePx = 0.0f;
+
+	/// True when p25ClearancePx indicates many traversable pixels are at/near the collision boundary.
+	bool likelyTooNarrow = false;
+
+	std::vector<std::string> warnings;
+};
+
+/// Cached deterministic outputs from mask processing (CPU pixel data only, not GPU textures).
+struct ProcessedMaskCacheEntry {
+	// Dimensions
+	int width = 0;
+	int height = 0;
+	
+	// CPU pixel data (not GPU textures)
+	std::vector<uint8_t> stoneMaskPixels;
+	std::vector<uint8_t> groutMaskPixels;
+	std::vector<uint8_t> collisionMaskPixels;
+	std::vector<float> groutAttractionPixels;
+	std::vector<float> boundaryNormalsPixels;
+	
+	// Spawn channels (deterministic from mask)
+	std::vector<SpawnChannel> spawnChannels;
+	
+	// Metadata
+	uint64_t cachedAtMs = 0;
+};
+
 /// Loads the fireplace mask and builds stone / grout / collision / attraction / normals (on load only).
 class ImageMapProcessor {
 public:
@@ -21,7 +85,20 @@ public:
 	/// Swaps stone/grout classification and reruns processDerivedMaps if the image is loaded.
 	void setInvertMask(bool invert);
 
+	/// Sets the morphological dilation radius (px) applied to the stone mask when building the
+	/// collision map. Reruns processDerivedMaps if the image is loaded and the value changed.
+	void setCollisionDilationPx(int dilationPx);
+	int getCollisionDilationPx() const { return collisionDilationPx_; }
+
+	/// When enabled, processDerivedMaps() will retry with smaller dilation radii if the configured
+	/// radius leaves the mask's narrowest channels (p25 clearance) unsafe.
+	void setAutoReduceDilationForNarrowChannels(bool enabled);
+
 	bool hasDerivedMaps() const { return derivedReady; }
+
+	/// Diagnostics from the most recent processDerivedMaps() call (clearance measured against the
+	/// final collision map actually used by ParticleSystem).
+	const MaskClearanceDiagnostics & getLastClearanceDiagnostics() const { return lastDiagnostics_; }
 
 	const ofImage & getStoneMask() const { return stoneMask; }
 	const ofImage & getGroutMask() const { return groutMask; }
@@ -61,7 +138,8 @@ private:
 	bool tryLoadAbs(const std::string & absPath);
 	void clearDerivedMaps();
 
-	/// Scans the grout mask within `region` bounds and returns valid horizontal channels.
+	/// Scans the grout mask within `region` bounds, intersected with the final collision map,
+	/// and returns valid horizontal channels.
 	std::vector<SpawnChannel> scanRegionForChannels(const SpawnRegion & region, int minChannelWidthSim) const;
 
 	ofImage mask;
@@ -69,6 +147,9 @@ private:
 	std::string activeMaskAbsPath_;
 	bool derivedReady = false;
 	bool invertMask_ = false;
+	int collisionDilationPx_ = 2;
+	bool autoReduceDilationForNarrowChannels_ = false;
+	MaskClearanceDiagnostics lastDiagnostics_;
 
 	ofImage stoneMask;
 	ofImage groutMask;
@@ -86,4 +167,30 @@ private:
 
 	std::vector<CachedSpawnRegion> cachedSpawnRegions_;
 	bool hasActiveConfig_ = false;
+	// Processed mask cache (deterministic outputs only, not GPU resources)
+	struct ProcessedMaskCacheImpl {
+		static constexpr int MAX_ENTRIES = 5;
+		std::deque<std::pair<ProcessedMaskCacheKey, ProcessedMaskCacheEntry>> entries;
+		
+		std::optional<ProcessedMaskCacheEntry> get(const ProcessedMaskCacheKey& key) {
+			for(auto& p : entries) {
+				if(p.first == key) {
+					return p.second;
+				}
+			}
+			return std::nullopt;
+		}
+		
+		void put(const ProcessedMaskCacheKey& key, const ProcessedMaskCacheEntry& entry) {
+			if(entries.size() >= MAX_ENTRIES) {
+				entries.pop_front();
+			}
+			entries.push_back({key, entry});
+		}
+		
+		void clear() {
+			entries.clear();
+		}
+	} processedMaskCache_;
+
 };
