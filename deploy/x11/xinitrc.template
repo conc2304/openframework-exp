@@ -1,0 +1,35 @@
+#!/bin/bash
+# Source-controlled template, extracted from rockpi-runbook.md.
+# Currently in production use on a Rock Pi 4B running Armbian — NOT yet
+# verified on Raspberry Pi OS. See docs/raspberry-pi-migration-notes.md
+# before reusing this on a Pi.
+#
+# Install as ~/.xinitrc on the target device (path must match
+# __XINITRC_PATH__ in the systemd service template), then chmod +x it.
+#
+# Placeholders to replace:
+#   __APP_PATH__       Absolute path to this app's checkout on the device
+#                      (Rock Pi: /home/conc/openFrameworks/apps/myApps/FireplaceWaterfall)
+#   __BINARY_NAME__    Built executable name in __APP_PATH__/bin
+#                      (Rock Pi: FireplaceWaterfall)
+#   __HDMI_OUTPUT__    xrandr output name to force a mode on
+#                      (Rock Pi: HDMI-1 — confirm with `xrandr` on the target;
+#                      Raspberry Pi commonly reports HDMI-1/HDMI-2 differently,
+#                      see docs/raspberry-pi-migration-notes.md)
+#   __HDMI_MODE__      Resolution@refresh to force (Rock Pi: 1920x1080 @ 60)
+
+openbox &
+
+xset s off
+xset -dpms
+xset s noblank
+
+xrandr --output __HDMI_OUTPUT__ --mode __HDMI_MODE__ --rate 60 || true
+
+(
+  sleep 5
+  DISPLAY=:0 xrandr --output __HDMI_OUTPUT__ --mode __HDMI_MODE__ --rate 60 || true
+) &
+
+cd __APP_PATH__/bin
+exec ./__BINARY_NAME__

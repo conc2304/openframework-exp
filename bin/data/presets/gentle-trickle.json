@@ -1,0 +1,52 @@
+{
+  "id": "gentle-trickle",
+  "label": "Gentle Trickle",
+  "description": "Sparse, slow streams with high surface friction and subtle wetness trails.",
+  "mode": "water",
+  "tags": ["water", "calm"],
+  "piSafe": true,
+
+  "spawnRate": 28,
+  "gravity": 280,
+  "particleSize": 2.5,
+  "particleAlpha": 0.25,
+  "drag": 3.5,
+  "driftAmount": 8,
+  "bounce": 0.15,
+  "surfaceFriction": 0.65,
+  "slideStrength": 0.5,
+  "collisionRandomness": 14,
+  "minParticleLife": 8,
+  "maxParticleLife": 18,
+  "spawnJitter": 4,
+
+  "groutCaptureStrength": 1.1,
+  "groutPullForce": 220,
+  "channelFriction": 3.5,
+  "captureThreshold": 0.22,
+  "escapeChance": 0.012,
+
+  "wetnessDepositAmount": 0.12,
+  "wetnessDecayRate": 0.992,
+  "wetnessDiffusion": 0.12,
+  "wetnessMax": 1.5,
+  "poolDepositMultiplier": 1.8,
+  "poolThreshold": 64,
+
+  "waterDepositAmount": 0.025,
+  "waterMax": 2.0,
+  "waterFlow": 0.2,
+  "waterHeadGravity": 0.3,
+  "waterLateralDiffusion": 0.1,
+  "waterRenderOpacity": 0.85,
+  "waterRenderBrightness": 1.0,
+
+  "renderParticleHighlights": true,
+  "particleHighlightSize": 1.2,
+  "polishGlowEnable": false,
+  "polishGlowIntensity": 0.2,
+  "polishGlobalBrightness": 0.85,
+  "polishWaterCyan": 0.45,
+
+  "colorEnabled": false
+}

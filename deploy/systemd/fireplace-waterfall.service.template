@@ -1,0 +1,52 @@
+# Source-controlled template, extracted from rockpi-runbook.md.
+# Currently in production use on a Rock Pi 4B running Armbian — NOT yet
+# verified on Raspberry Pi OS. See docs/raspberry-pi-migration-notes.md
+# before reusing this on a Pi.
+#
+# Replace the placeholders below, then install:
+#   sudo cp fireplace-waterfall.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now fireplace-waterfall.service
+#
+# Placeholders to replace:
+#   __LINUX_USER__   Linux username the app runs as (Rock Pi: conc)
+#   __DISPLAY_NUM__  X display number (Rock Pi: :0)
+#   __TTY_DEV__      TTY device the X session attaches to, no /dev prefix
+#                    (Rock Pi: tty7)
+#   __VT_ARG__       Matching X server vt argument (Rock Pi: vt7 — the
+#                    numeric suffix must match __TTY_DEV__)
+#   __XINITRC_PATH__ Absolute path to the installed xinitrc, see
+#                    deploy/x11/xinitrc.template (Rock Pi: /home/conc/.xinitrc)
+#
+# Note: this template no longer hardcodes the app checkout path — that lives
+# only inside xinitrc.template (deploy/x11/), matching the original runbook.
+
+[Unit]
+Description=Fireplace Waterfall openFrameworks App
+After=systemd-user-sessions.service network-online.target
+Wants=network-online.target
+Conflicts=display-manager.service
+
+[Service]
+Type=simple
+User=__LINUX_USER__
+Group=__LINUX_USER__
+WorkingDirectory=/home/__LINUX_USER__
+Environment=HOME=/home/__LINUX_USER__
+Environment=USER=__LINUX_USER__
+Environment=DISPLAY=__DISPLAY_NUM__
+
+ExecStartPre=/bin/sleep 10
+
+TTYPath=/dev/__TTY_DEV__
+StandardInput=tty-force
+StandardOutput=journal
+StandardError=journal
+
+ExecStart=/usr/bin/startx __XINITRC_PATH__ -- __DISPLAY_NUM__ __VT_ARG__ -keeptty -nolisten tcp
+
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

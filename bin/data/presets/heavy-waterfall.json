@@ -1,0 +1,52 @@
+{
+  "id": "heavy-waterfall",
+  "label": "Heavy Waterfall",
+  "description": "Dense, fast-moving flow with strong downward momentum and visible streams.",
+  "mode": "water",
+  "tags": ["water", "intense"],
+  "piSafe": true,
+
+  "spawnRate": 160,
+  "gravity": 900,
+  "particleSize": 5.0,
+  "particleAlpha": 0.35,
+  "drag": 0.6,
+  "driftAmount": 6,
+  "bounce": 0.5,
+  "surfaceFriction": 0.08,
+  "slideStrength": 0.9,
+  "collisionRandomness": 8,
+  "minParticleLife": 4,
+  "maxParticleLife": 9,
+  "spawnJitter": 1,
+
+  "groutCaptureStrength": 0.9,
+  "groutPullForce": 350,
+  "channelFriction": 1.6,
+  "captureThreshold": 0.18,
+  "escapeChance": 0.04,
+
+  "wetnessDepositAmount": 0.15,
+  "wetnessDecayRate": 0.989,
+  "wetnessDiffusion": 0.06,
+  "wetnessMax": 3.5,
+  "poolDepositMultiplier": 3.0,
+  "poolThreshold": 30,
+
+  "waterDepositAmount": 0.09,
+  "waterMax": 4.0,
+  "waterFlow": 0.45,
+  "waterHeadGravity": 0.8,
+  "waterFlowIterations": 3,
+  "waterLateralDiffusion": 0.1,
+  "waterRenderOpacity": 1.2,
+  "waterRenderBrightness": 1.4,
+
+  "renderParticleHighlights": false,
+  "polishGlowEnable": true,
+  "polishGlowIntensity": 0.6,
+  "polishGlobalBrightness": 1.15,
+  "polishWaterCyan": 0.55,
+
+  "colorEnabled": false
+}

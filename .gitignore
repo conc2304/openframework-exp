@@ -1,3 +1,25 @@
-bin/
+# Compiled binary, build intermediates
+bin/*
 obj/
 .DS_Store
+
+# Real deploy targets are machine-specific; never commit them.
+scripts/deploy.local.env
+
+# Everything under bin/data is runtime state by default (uploaded masks, saved
+# projects, projection/calibration JSON, the built frontend SPA). Carve out
+# specific allowlists below for what should travel with the repo.
+!bin/data
+bin/data/*
+
+# Curated presets ship with the repo so a fresh clone has something to load.
+!bin/data/presets
+bin/data/presets/*
+!bin/data/presets/*.json
+
+# Committed placeholder mask (synthetic, safe to share). Copy it to
+# fireplace_mask.png to run without a real installation mask — see
+# docs/fresh-clone-checklist.md.
+!bin/data/images
+bin/data/images/*
+!bin/data/images/fireplace_mask.default.png
