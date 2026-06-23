@@ -63,9 +63,13 @@ struct ProcessedMaskCacheEntry {
 	
 	// Spawn channels (deterministic from mask)
 	std::vector<SpawnChannel> spawnChannels;
-	
+
 	// Metadata
 	uint64_t cachedAtMs = 0;
+	/// Dilation radius actually baked into collisionMaskPixels — may differ from the lookup
+	/// key's collisionDilationPx when this entry is also indexed under the pre-auto-reduce
+	/// requested radius (see processDerivedMaps()).
+	int appliedDilationPx = 0;
 };
 
 /// Loads the fireplace mask and builds stone / grout / collision / attraction / normals (on load only).
@@ -89,6 +93,11 @@ public:
 	/// collision map. Reruns processDerivedMaps if the image is loaded and the value changed.
 	void setCollisionDilationPx(int dilationPx);
 	int getCollisionDilationPx() const { return collisionDilationPx_; }
+
+	/// Dilation radius actually baked into the current `collisionMask`. Equals
+	/// getCollisionDilationPx() unless auto-reduce (clearance-based, or spawn-channel-driven
+	/// retry in rebuildSpawnChannels()) lowered it to keep narrow mask channels traversable.
+	int getEffectiveCollisionDilationPx() const { return effectiveCollisionDilationPx_; }
 
 	/// When enabled, processDerivedMaps() will retry with smaller dilation radii if the configured
 	/// radius leaves the mask's narrowest channels (p25 clearance) unsafe.
@@ -142,13 +151,26 @@ private:
 	/// and returns valid horizontal channels.
 	std::vector<SpawnChannel> scanRegionForChannels(const SpawnRegion & region, int minChannelWidthSim) const;
 
+	/// Scans the top mask band (grout-open AND collision-open) and fills `spawnChannels`.
+	/// Factored out so rebuildSpawnChannels() can call it repeatedly while probing lower
+	/// dilation radii.
+	void scanTopBandSpawnChannels(int bandHeightSim, int minChannelWidthSim);
+
+	/// Re-dilates `stoneMask` into `collisionMask` at `dilationPx`, refreshes its GPU texture,
+	/// and recomputes clearance diagnostics against the new collision map. Updates
+	/// `effectiveCollisionDilationPx_`. Does not touch `collisionDilationPx_` (the
+	/// user-requested radius) — only the radius actually baked into the collision map.
+	void rebuildCollisionMaskAtDilation(int dilationPx);
+
 	ofImage mask;
 	bool loaded = false;
 	std::string activeMaskAbsPath_;
 	bool derivedReady = false;
 	bool invertMask_ = false;
 	int collisionDilationPx_ = 2;
-	bool autoReduceDilationForNarrowChannels_ = false;
+	/// Dilation radius actually baked into `collisionMask` right now (see getter above).
+	int effectiveCollisionDilationPx_ = 0;
+	bool autoReduceDilationForNarrowChannels_ = true;
 	MaskClearanceDiagnostics lastDiagnostics_;
 
 	ofImage stoneMask;

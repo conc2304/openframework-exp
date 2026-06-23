@@ -41,7 +41,7 @@ public:
 	ofParameter<int> pMaskCollisionDilationPx {"maskCollisionDilationPx", 2, 0, 8};
 	/// When enabled, processDerivedMaps() retries with smaller dilation if the configured radius
 	/// leaves the mask's narrowest channels unsafe for particle traversal.
-	ofParameter<bool> pMaskAutoReduceDilation {"maskAutoReduceDilation", false};
+	ofParameter<bool> pMaskAutoReduceDilation {"maskAutoReduceDilation", true};
 	ofParameter<bool> pShowParticles {"showParticles", true};
 	ofParameter<bool> pShowWetness {"showWetness", true};
 	ofParameter<bool> pShowWaterField {"showWaterField", true};

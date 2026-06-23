@@ -107,7 +107,8 @@ public:
 		const ParticleColorSystem * colorSystem = nullptr);
 	void draw(const ofRectangle & imageRectOnScreen, const ParticleDrawStyle & style) const;
 
-	/// Non-owning pointer; null or empty => spawn anywhere along top (legacy).
+	/// Non-owning pointer; null or empty => no validated top-band spawn source (spawnOne()
+	/// will skip spawning rather than guess a collision-blind location).
 	void setSpawnChannels(const std::vector<SpawnChannel> * channels) { spawnChannelRanges = channels; }
 
 	/// Set custom spawn regions (from an active SpawnConfig). Non-owning pointer; null clears custom regions.
@@ -127,7 +128,10 @@ public:
 
 private:
 	int acquireInactiveIndex();
-	void spawnOne(const ParticleTunables & tunables, const ParticleColorTunables * colorTunables);
+	/// Returns false (no particle activated) when no validated, collision-checked spawn
+	/// location is available; never falls back to a collision-blind guess.
+	bool spawnOne(const ParticleTunables & tunables, const ParticleColorTunables * colorTunables);
+	void noteSpawnBlocked();
 
 	std::vector<Particle> particles;
 	const std::vector<SpawnChannel> * spawnChannelRanges = nullptr;
@@ -138,4 +142,8 @@ private:
 	std::uint32_t rngState = 0xC0FFEEu;
 	float cachedDrawParticleSize = 3.5f;
 	int lastCollisionCount = 0;
+
+	/// Throttled "no valid spawn channels" diagnostic state (avoids per-frame log spam).
+	bool spawnBlockedWarned_ = false;
+	std::uint64_t lastSpawnBlockedLogMs_ = 0;
 };

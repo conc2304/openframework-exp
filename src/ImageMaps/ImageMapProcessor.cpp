@@ -256,6 +256,7 @@ glm::ivec2 ImageMapProcessor::imagePixelSize() const {
 
 void ImageMapProcessor::clearDerivedMaps() {
 	derivedReady = false;
+	effectiveCollisionDilationPx_ = 0;
 	spawnChannels.clear();
 	stoneMask.clear();
 	groutMask.clear();
@@ -328,12 +329,16 @@ void ImageMapProcessor::processDerivedMaps() {
 #if OFXOF_DEBUG_MASK_ACTIVATION
 		ofLogNotice("MaskActivation") << "phase=processDerivedMapsCache cache=hit";
 #endif
-		// Restore from cache
-		stoneMask.allocate(cached->width, cached->height, OF_IMAGE_COLOR);
-		groutMask.allocate(cached->width, cached->height, OF_IMAGE_COLOR);
-		collisionMask.allocate(cached->width, cached->height, OF_IMAGE_COLOR);
+		// Restore from cache. Channel layouts here must match what was actually written to
+		// stoneMaskPixels/groutMaskPixels/collisionMaskPixels/boundaryNormalsPixels below
+		// (GRAYSCALE = 1ch, boundaryNormals COLOR = 3ch) — a mismatch silently truncates the
+		// memcpy and reinterprets the remaining bytes under the wrong stride, corrupting the
+		// restored collision map (this previously caused the cache-hit path to load garbage).
+		stoneMask.allocate(cached->width, cached->height, OF_IMAGE_GRAYSCALE);
+		groutMask.allocate(cached->width, cached->height, OF_IMAGE_GRAYSCALE);
+		collisionMask.allocate(cached->width, cached->height, OF_IMAGE_GRAYSCALE);
 		groutAttraction.allocate(cached->width, cached->height, OF_IMAGE_GRAYSCALE);
-		boundaryNormals.allocate(cached->width, cached->height, OF_IMAGE_COLOR_ALPHA);
+		boundaryNormals.allocate(cached->width, cached->height, OF_IMAGE_COLOR);
 		
 		// Copy pixel data
 		std::memcpy(stoneMask.getPixels().getData(), cached->stoneMaskPixels.data(), cached->stoneMaskPixels.size());
@@ -354,19 +359,24 @@ void ImageMapProcessor::processDerivedMaps() {
 		auto* normDbg = boundaryNormalsDbg.getPixels().getData();
 		auto* norm = boundaryNormals.getPixels().getData();
 		for(int i = 0; i < cached->width * cached->height; ++i) {
-			normDbg[i*3+0] = static_cast<uint8_t>(std::clamp(127.5f + 127.5f * norm[i*4+0], 0.f, 255.f));
-			normDbg[i*3+1] = static_cast<uint8_t>(std::clamp(127.5f + 127.5f * norm[i*4+1], 0.f, 255.f));
+			normDbg[i*3+0] = static_cast<uint8_t>(std::clamp(127.5f + 127.5f * norm[i*3+0], 0.f, 255.f));
+			normDbg[i*3+1] = static_cast<uint8_t>(std::clamp(127.5f + 127.5f * norm[i*3+1], 0.f, 255.f));
 			normDbg[i*3+2] = 128;
 		}
 		boundaryNormalsDbg.update();
 
 		derivedReady = true;
+		// The cached entry may be indexed under either its own applied dilation or the
+		// pre-auto-reduce requested radius that produced it (see the dual-store below) — trust
+		// the entry's own record of what was actually baked into collisionMaskPixels rather than
+		// assuming it matches this lookup's requested collisionDilationPx_.
+		effectiveCollisionDilationPx_ = cached->appliedDilationPx;
 
 		{
 			const uint64_t diagT0 = ofGetElapsedTimeMillis();
 			std::vector<float> clearance;
 			chamferDistanceToBlocked(collisionMask.getPixels(), cached->width, cached->height, clearance);
-			lastDiagnostics_ = computeDiagnosticsFromClearance(clearance, cached->width, cached->height, collisionDilationPx_);
+			lastDiagnostics_ = computeDiagnosticsFromClearance(clearance, cached->width, cached->height, effectiveCollisionDilationPx_);
 			const uint64_t diagT1 = ofGetElapsedTimeMillis();
 			logMaskDiagnostics(lastDiagnostics_, diagT1 - diagT0);
 		}
@@ -445,6 +455,7 @@ void ImageMapProcessor::processDerivedMaps() {
 	const uint64_t diagT1 = ofGetElapsedTimeMillis();
 	diag.maskId = activeMaskAbsPath_;
 	lastDiagnostics_ = diag;
+	effectiveCollisionDilationPx_ = appliedDilationPx;
 	logMaskDiagnostics(diag, diagT1 - diagT0);
 
 	const size_t nPix = static_cast<size_t>(w) * static_cast<size_t>(h);
@@ -519,6 +530,7 @@ void ImageMapProcessor::processDerivedMaps() {
 	cacheEntry.width = w;
 	cacheEntry.height = h;
 	cacheEntry.cachedAtMs = ofGetElapsedTimeMillis();
+	cacheEntry.appliedDilationPx = appliedDilationPx;
 	
 	auto& stonePixels = stoneMask.getPixels();
 	cacheEntry.stoneMaskPixels.assign(stonePixels.getData(), stonePixels.getData() + stonePixels.size());
@@ -534,16 +546,25 @@ void ImageMapProcessor::processDerivedMaps() {
 	                                          reinterpret_cast<float*>(attrPixels.getData()) + w*h);
 	
 	auto& normPixels = boundaryNormals.getPixels();
-	cacheEntry.boundaryNormalsPixels.assign(reinterpret_cast<float*>(normPixels.getData()), 
-	                                          reinterpret_cast<float*>(normPixels.getData()) + w*h*2);
+	// boundaryNormals is allocated OF_IMAGE_COLOR (3ch: R=nx, G=ny, B=0) — capture all 3
+	// channels, not just 2, or the cache-hit restore path reads truncated/misaligned data.
+	cacheEntry.boundaryNormalsPixels.assign(reinterpret_cast<float*>(normPixels.getData()),
+	                                          reinterpret_cast<float*>(normPixels.getData()) + w*h*3);
 	
 	if(cacheKey.absPath == activeMaskAbsPath_) {
-		// Cache key reflects the actually-applied dilation (post auto-reduce), so a later
-		// reload with the same configured radius but different auto-reduce outcome won't
-		// incorrectly hit a stale cache entry built at a different effective radius.
+		// Index under the applied (post-auto-reduce) radius so a later request for that exact
+		// radius hits this entry directly.
 		ProcessedMaskCacheKey appliedKey = cacheKey;
 		appliedKey.collisionDilationPx = appliedDilationPx;
 		processedMaskCache_.put(appliedKey, cacheEntry);
+		// Also index under the originally-requested radius (cacheKey) when auto-reduce changed
+		// it — ofApp::reloadAssets() always issues one extra unconditional processDerivedMaps()
+		// call at the *requested* radius right after the setter-triggered one; without this,
+		// that call would always miss (since the entry only exists under the applied radius)
+		// and redo the full heuristic dilation sweep a second time on every reload.
+		if(appliedKey.collisionDilationPx != cacheKey.collisionDilationPx) {
+			processedMaskCache_.put(cacheKey, cacheEntry);
+		}
 #if OFXOF_DEBUG_MASK_ACTIVATION
 		ofLogNotice("MaskActivation") << "phase=processDerivedMaps cache_saved";
 #endif
@@ -557,10 +578,7 @@ void ImageMapProcessor::processDerivedMaps() {
 									 << ", blur passes=" << kAttractionBlurPasses << ").";
 }
 
-void ImageMapProcessor::rebuildSpawnChannels(int bandHeightSim, int minChannelWidthSim) {
-#if OFXOF_DEBUG_MASK_ACTIVATION
-	const uint64_t rebuildT0 = ofGetElapsedTimeMillis();
-#endif
+void ImageMapProcessor::scanTopBandSpawnChannels(int bandHeightSim, int minChannelWidthSim) {
 	spawnChannels.clear();
 	if(!derivedReady || !groutMask.isAllocated() || !collisionMask.isAllocated()) {
 		return;
@@ -618,26 +636,84 @@ void ImageMapProcessor::rebuildSpawnChannels(int bandHeightSim, int minChannelWi
 			const int width = x1 - x0 + 1;
 			if(width >= minW) {
 				spawnChannels.push_back(SpawnChannel {x0, x1});
-#if OFXOF_DEBUG_MASK_ACTIVATION
-	const uint64_t rebuildT1 = ofGetElapsedTimeMillis();
-	ofLogNotice("MaskActivation") << "phase=rebuildSpawnChannels ms=" << (rebuildT1 - rebuildT0);
-#endif
 			}
 			runStart = -1;
 		}
 	}
+}
+
+void ImageMapProcessor::rebuildCollisionMaskAtDilation(int dilationPx) {
+	if(!stoneMask.isAllocated() || !collisionMask.isAllocated()) {
+		return;
+	}
+	const int w = stoneMask.getWidth();
+	const int h = stoneMask.getHeight();
+	dilateStoneIntoCollision(stoneMask.getPixels(), collisionMask.getPixels(), w, h, dilationPx);
+	collisionMask.update();
+
+	std::vector<float> clearance;
+	chamferDistanceToBlocked(collisionMask.getPixels(), w, h, clearance);
+	lastDiagnostics_ = computeDiagnosticsFromClearance(clearance, w, h, dilationPx);
+	lastDiagnostics_.maskId = activeMaskAbsPath_;
+	effectiveCollisionDilationPx_ = dilationPx;
+}
+
+void ImageMapProcessor::rebuildSpawnChannels(int bandHeightSim, int minChannelWidthSim) {
+#if OFXOF_DEBUG_MASK_ACTIVATION
+	const uint64_t rebuildT0 = ofGetElapsedTimeMillis();
+#endif
+	scanTopBandSpawnChannels(bandHeightSim, minChannelWidthSim);
+
+	// Spawn-channel-driven recovery: the clearance heuristic in processDerivedMaps() is a cheap
+	// proxy, but the ground truth is whether any channel actually survives at the configured
+	// band height / min width. If it didn't, and the operator opted in, walk the dilation down
+	// one px at a time (re-measuring real survival each step) until a channel exists or we hit 0.
+	if(spawnChannels.empty() && autoReduceDilationForNarrowChannels_ && effectiveCollisionDilationPx_ > 0) {
+		const int requestedDilation = effectiveCollisionDilationPx_;
+		int candidate = effectiveCollisionDilationPx_;
+		while(spawnChannels.empty() && candidate > 0) {
+			--candidate;
+			rebuildCollisionMaskAtDilation(candidate);
+			scanTopBandSpawnChannels(bandHeightSim, minChannelWidthSim);
+		}
+		if(!spawnChannels.empty()) {
+			ofLogNotice("MaskDiagnostics") << "Auto-reduced collision dilation from " << requestedDilation
+				<< " to " << effectiveCollisionDilationPx_
+				<< " because no spawn channels survived at requested dilation.";
+		} else {
+			ofLogWarning("MaskDiagnostics")
+				<< "Auto-reduce reached dilation=0 and the mask/settings still produce zero spawn channels.";
+		}
+	}
+
+	int totalSpawnPixels = 0;
+	for(const auto & ch: spawnChannels) {
+		totalSpawnPixels += (ch.xEnd - ch.xStart + 1);
+	}
+	const bool ok = !spawnChannels.empty();
+	ofLogNotice("SpawnDiagnostics") << "requestedCollisionDilationPx=" << collisionDilationPx_
+		<< " effectiveCollisionDilationPx=" << effectiveCollisionDilationPx_
+		<< " waterMinSpawnChannelWidth=" << minChannelWidthSim
+		<< " waterSpawnBandHeight=" << bandHeightSim
+		<< " spawnChannelCount=" << spawnChannels.size()
+		<< " totalSpawnPixels=" << totalSpawnPixels
+		<< " status=" << (ok ? "OK" : "ZERO_CHANNELS");
 
 	static bool sWarnedNoSpawnChannels = false;
-	if(spawnChannels.empty()) {
+	if(!ok) {
 		if(!sWarnedNoSpawnChannels) {
-			ofLogWarning("ImageMapProcessor")
-				<< "No spawn channels in top mask band (try larger band height or smaller min width); "
-				<< "particles fall back to full-width spawn.";
+			ofLogWarning("SpawnDiagnostics")
+				<< "ZERO_CHANNELS: no valid collision-open spawn channels survived. "
+				<< "Particles will not spawn until settings or mask are adjusted.";
 			sWarnedNoSpawnChannels = true;
 		}
 	} else {
 		sWarnedNoSpawnChannels = false;
 	}
+#if OFXOF_DEBUG_MASK_ACTIVATION
+	const uint64_t rebuildT1 = ofGetElapsedTimeMillis();
+	ofLogNotice("MaskActivation") << "phase=rebuildSpawnChannels ms=" << (rebuildT1 - rebuildT0);
+#endif
 }
 
 void ImageMapProcessor::rebuildSpawnRegions(const ofJson & regions, int minChannelWidthSim) {
